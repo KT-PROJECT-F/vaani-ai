@@ -94,3 +94,5 @@ make seed      # seed providers
 ## How we work
 
 Read `CONTRIBUTING.md` before your first PR.
+
+Follow docs/daily-workflow.md every day.
