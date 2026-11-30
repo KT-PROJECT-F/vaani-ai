@@ -1,8 +1,39 @@
-(.venv) C:\Users\sivan\Desktop\vaani-ai>git diff --cached --check
+import pytest
 
-(.venv) C:\Users\sivan\Desktop\vaani-ai>git commit -m "test: add pricing tool tests"
-[test/p3-pricing-tests 72a3c79] test: add pricing tool tests
- 1 file changed, 39 insertions(+)
- create mode 100644 backend/tests/test_pricing.py
+from app.tools.pricing import BASE_PRICES, estimate_price
 
-(.venv) C:\Users\sivan\Desktop\vaani-ai>
+
+def test_base_price_for_guntur() -> None:
+    assert estimate_price("plumber", "Guntur") == (200, 600)
+
+
+@pytest.mark.parametrize(
+    ("city", "expected"),
+    [
+        ("Hyderabad", (240, 720)),
+        ("Visakhapatnam", (220, 660)),
+    ],
+)
+def test_city_multiplier(city: str, expected: tuple[int, int]) -> None:
+    assert estimate_price("plumber", city) == expected
+
+
+def test_unknown_service_returns_none() -> None:
+    assert estimate_price("unknown_service", "Guntur") is None
+
+
+def test_every_supported_service_has_a_price() -> None:
+    services = {
+        "plumber",
+        "electrician",
+        "water_tanker",
+        "ac_repair",
+        "carpenter",
+        "house_cleaning",
+        "pest_control",
+        "appliance_repair",
+        "ro_service",
+        "painter",
+    }
+
+    assert services <= BASE_PRICES.keys()
