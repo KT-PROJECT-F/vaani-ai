@@ -51,7 +51,6 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
     return models
 
 
-
 def invoke_structured(schema: type[Any], system_prompt: str, user_text: str) -> Any:
     """Try each model in order until one returns valid structured output."""
     models = get_chat_models("fast")
