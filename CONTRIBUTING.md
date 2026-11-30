@@ -1,5 +1,7 @@
 # Contributing
 
+Step-by-step daily guide: docs/daily-workflow.md
+
 ## Branches
 
 - Branch from `dev` and open PRs into `dev`. Only the mentor merges `dev` into `main`. Nobody pushes directly to `dev` or `main`.
