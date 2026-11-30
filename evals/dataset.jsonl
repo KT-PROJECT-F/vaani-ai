@@ -10,3 +10,13 @@
 {"id": "te-002", "language": "te", "text": "విజయవాడలో మా ఇంట్లో పైపు లీక్ అవుతోంది, ప్లంబర్ కావాలి.", "expected": {"service": "plumber", "urgency": "flexible", "city": "Vijayawada"}}
 {"id": "hi-001", "language": "hi", "text": "हैदराबाद में मेरे घर की बिजली चली गई है, अभी इलेक्ट्रीशियन चाहिए।", "expected": {"service": "electrician", "urgency": "today", "city": "Hyderabad"}}
 {"id": "mixed-002", "language": "mixed", "text": "Maa intlo RO purifier pani cheyyatledu, Tirupati lo evaraina pampandi.", "expected": {"service": "ro_service", "urgency": "flexible", "city": "Tirupati"}}
+{"id":"te-003","language":"te","text":"మా ఇంట్లో నీటి పైపు లీక్ అవుతోంది. గుంటూరులో ఒక ప్లంబర్‌ను పంపించండి.","expected":{"service":"plumber","urgency":"flexible","city":"Guntur"}}
+{"id":"te-004","language":"te","text":"విజయవాడలో మా ఇంట్లో కరెంట్ పోయింది. ఎలక్ట్రీషియన్‌ను ఈరోజే పంపించండి.","expected":{"service":"electrician","urgency":"today","city":"Vijayawada"}}
+{"id":"te-005","language":"te","text":"హైదరాబాద్‌లో మా ఇంటికి వాటర్ ట్యాంకర్ కావాలి. ఇప్పుడే పంపించండి.","expected":{"service":"water_tanker","urgency":"today","city":"Hyderabad"}}
+{"id":"te-006","language":"te","text":"తిరుపతిలో మా ఇంట్లో గ్యాస్ వాసన వస్తోంది. వెంటనే సహాయం పంపించండి.","expected":{"service":"unknown","urgency":"emergency","city":"Tirupati"}}
+{"id":"te-007","language":"te","text":"మా ఇంట్లో RO వాటర్ ప్యూరిఫైయర్ పనిచేయడం లేదు. మరమ్మతు సేవ కావాలి.","expected":{"service":"ro_service","urgency":"flexible","city":null}}
+{"id":"mixed-003","language":"mixed","text":"Vijayawada lo maa intlo AC cooling sarigga ledu, repair person pampinchandi.","expected":{"service":"ac_repair","urgency":"flexible","city":"Vijayawada"}}
+{"id":"mixed-004","language":"mixed","text":"Tirupati lo bedroom door repair cheyyadaniki carpenter kavali.","expected":{"service":"carpenter","urgency":"flexible","city":"Tirupati"}}
+{"id":"mixed-005","language":"mixed","text":"Hyderabad lo kitchen lo cockroaches ekkuva unnayi, pest control service today kavali.","expected":{"service":"pest_control","urgency":"today","city":"Hyderabad"}}
+{"id":"mixed-006","language":"mixed","text":"Guntur lo washing machine work cheyyatledu, repair service kavali.","expected":{"service":"appliance_repair","urgency":"flexible","city":"Guntur"}}
+{"id":"mixed-007","language":"mixed","text":"Visakhapatnam lo maa house walls ki painting cheyinchali, painter kavali.","expected":{"service":"painter","urgency":"flexible","city":"Visakhapatnam"}}
