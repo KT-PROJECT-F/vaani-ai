@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { sendChat, sendVoice } from "./api/client";
@@ -12,8 +12,8 @@ const EXAMPLES = [
     text: "My kitchen sink is leaking badly and water is all over the floor. I need a plumber urgently this evening at Benz Circle, Vijayawada.",
   },
   {
-    language: "\u0c24\u0c46\u0c32",
-    text: "\u0c2e\u0c3e \u0c07\u0c02\u0c1f\u0c4d\u0c32\u0c4b \u0c15\u0c30\u0c46\u0c02\u0c1f\u0c4d \u0c2a\u0c4b\u0c2f\u0c3f\u0c02\u0c26\u0c3f, \u0c2b\u0c4d\u0c2f\u0c42\u0c1c\u0c4d \u0c0e\u0c17\u0c3f\u0c30\u0c3f\u0c2a\u0c4b\u0c2f\u0c3f\u0c02\u0c26\u0c3f. \u0c12\u0c15 \u0c0e\u0c32\u0c15\u0c4d\u0c1f\u0c4d\u0c30\u0c40\u0c37\u0c3f\u0c2f\u0c28\u0c4d\u200c\u0c28\u0c3f \u0c17\u0c41\u0c02\u0c1f\u0c42\u0c30\u0c41\u0c15\u0c3f \u0c2a\u0c02\u0c2a\u0c02\u0c21\u0c3f, \u0c08\u0c30\u0c4b\u0c1c\u0c47 \u0c15\u0c3e\u0c35\u0c3e\u0c32\u0c3f.",
+    language: "తె",
+    text: "మా ఇంట్లో కరెంట్ పోయింది, ఫ్యూజ్ ఎగిరిపోయింది. ఒక ఎలక్ట్రీషియన్‌ని గుంటూరుకి పంపండి, ఈరోజే కావాలి.",
   },
   {
     language: "Mix",
@@ -167,14 +167,14 @@ export default function App() {
               aria-label={
                 language === "EN"
                   ? "English"
-                  : language === "\u0c24\u0c46\u0c32"
+                  : language === "తె"
                     ? "Telugu"
                     : "Mixed language"
               }
               title={
                 language === "EN"
                   ? "English"
-                  : language === "\u0c24\u0c46\u0c32"
+                  : language === "తె"
                     ? "Telugu"
                     : "Mixed language"
               }
