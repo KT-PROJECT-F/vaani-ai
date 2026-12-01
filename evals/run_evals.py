@@ -32,11 +32,7 @@ def main() -> int:
     mode = "llm" if extractor else "rule-based"
     extract = extractor or rule_based_extract
 
-    cases = [
-        json.loads(line)
-        for line in DATASET.read_text(encoding="utf-8").splitlines()
-        if line
-    ]
+    cases = [json.loads(line) for line in DATASET.read_text(encoding="utf-8").splitlines() if line]
 
     correct: dict[str, int] = defaultdict(int)
     by_language: dict[str, list[int]] = defaultdict(lambda: [0, 0])
@@ -47,9 +43,7 @@ def main() -> int:
         try:
             result: ServiceRequest = extract(case["text"])
         except Exception as exc:  # noqa: BLE001 - same fallback as extract_details_node
-            print(
-                f"WARNING {case['id']}: LLM extraction failed ({exc}); using rule-based"
-            )
+            print(f"WARNING {case['id']}: LLM extraction failed ({exc}); using rule-based")
             result = rule_based_extract(case["text"])
             fallbacks += 1
 
@@ -61,9 +55,7 @@ def main() -> int:
             actual = getattr(result, field)
 
             if field == "area":
-              ok = (actual or "").strip().casefold() == (
-                  expected or ""
-              ).strip().casefold()
+                ok = (actual or "").strip().casefold() == (expected or "").strip().casefold()
             else:
                 ok = actual == expected
 
@@ -72,9 +64,7 @@ def main() -> int:
             by_language[case["language"]][1] += 1
 
             if not ok:
-                failures.append(
-                    f"{case['id']}: {field} expected={expected!r} got={actual!r}"
-                )
+                failures.append(f"{case['id']}: {field} expected={expected!r} got={actual!r}")
 
     total = sum(field in case["expected"] for case in cases for field in FIELDS)
 
@@ -83,10 +73,7 @@ def main() -> int:
     print(f"Mode: {mode} | cases: {len(cases)}")
 
     if fallbacks:
-        print(
-            f"  WARNING: {fallbacks}/{len(cases)} cases "
-            "fell back to rule-based extraction"
-        )
+        print(f"  WARNING: {fallbacks}/{len(cases)} cases fell back to rule-based extraction")
 
     for field in FIELDS:
         field_total = sum(field in case["expected"] for case in cases)
