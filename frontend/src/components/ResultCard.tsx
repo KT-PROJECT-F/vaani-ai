@@ -1,3 +1,4 @@
+
 import type { ChatResponse } from "../api/types";
 
 const urgencyStyle: Record<string, string> = {
@@ -8,16 +9,44 @@ const urgencyStyle: Record<string, string> = {
 
 export function ResultCard({ result, transcript }: { result: ChatResponse; transcript?: string }) {
   const r = result.request;
+
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      {transcript && <p className="mb-3 text-sm text-slate-500">You said: "{transcript}"</p>}
-      <p className="whitespace-pre-line text-lg text-slate-900">{result.reply}</p>
+      {transcript && (
+        <p className="mb-3 text-sm text-slate-500">
+          You said: "{transcript}"
+        </p>
+      )}
+
+      {/* Safety Alert */}
+      {result.safety_steps.length > 0 && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-red-300 bg-red-50 p-4"
+        >
+          <h3 className="mb-2 font-bold text-red-800">
+            Safety first
+          </h3>
+
+          <ul className="list-disc space-y-1 pl-5 text-sm text-red-700">
+            {result.safety_steps.map((step, index) => (
+              <li key={index}>{step}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* AI Reply */}
+      <p className="whitespace-pre-line text-lg text-slate-900">
+        {result.reply}
+      </p>
 
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
         <Field label="Service" value={r.service.replace("_", " ")} />
         <Field label="City" value={r.city ?? "?"} />
         <Field label="Area" value={r.area ?? "?"} />
         <Field label="When" value={r.time_window ?? "?"} />
+
         <div>
           <dt className="text-slate-500">Urgency</dt>
           <dd>
@@ -26,11 +55,18 @@ export function ResultCard({ result, transcript }: { result: ChatResponse; trans
             </span>
           </dd>
         </div>
+
         {result.price_range && (
-          <Field label="Estimate" value={`Rs ${result.price_range[0]} to ${result.price_range[1]}`} />
+          <Field
+            label="Estimate"
+            value={`Rs ${result.price_range[0]} to ${result.price_range[1]}`}
+          />
         )}
       </dl>
-      <p className="mt-3 text-xs text-slate-400">Detected language: {result.language}</p>
+
+      <p className="mt-3 text-xs text-slate-400">
+        Detected language: {result.language}
+      </p>
     </div>
   );
 }
