@@ -1,56 +1,103 @@
-# Business rules
+# Business Rules
 
-To be finalized in week 1. Change only through a PR reviewed by the mentor.
+These rules describe the current Vaani AI behaviour. Rules not yet implemented are listed under Open Questions.
 
-## Supported cities
+## Supported Cities
 
-Hyderabad, Vijayawada, Guntur, Visakhapatnam, Tirupati
+- The supported cities are Hyderabad, Vijayawada, Guntur, Visakhapatnam, and Tirupati.
 
-## Supported services
+## Supported Services
 
-plumber, electrician, water_tanker, ac_repair, carpenter, house_cleaning, pest_control, appliance_repair, ro_service, painter
+- The supported services are plumber, electrician, water_tanker, ac_repair, carpenter, house_cleaning, pest_control, appliance_repair, ro_service, and painter.
 
-## Time windows (all times IST)
+## Pricing Rules
+
+- The current price estimate does not apply an urgency-based price adjustment.
+- The base plumber price range is ₹200–₹600.
+- The base electrician price range is ₹200–₹600.
+- The base water tanker price range is ₹500–₹1,200.
+- The base AC repair price range is ₹400–₹1,500.
+- The base carpenter price range is ₹300–₹900.
+- The base house cleaning price range is ₹1,500–₹4,000.
+- The base pest control price range is ₹800–₹2,500.
+- The base appliance repair price range is ₹300–₹1,200.
+- The base RO service price range is ₹300–₹800.
+- The base painter price range is ₹2,000–₹8,000.
+- Hyderabad prices are calculated using a 1.2 multiplier.
+- Visakhapatnam prices are calculated using a 1.1 multiplier.
+- All other cities use a 1.0 multiplier.
+- The price estimate returns no result for an unsupported service.
+- Current prices are sample estimates for a basic visit.
+
+## Time Windows
+
+All times are in IST.
 
 | Word | Window |
 |---|---|
-| morning | 08:00 to 12:00 |
-| afternoon | 12:00 to 16:00 |
-| evening | 16:00 to 20:00 |
-| urgent / now / jaldi / ventane | within 2 hours |
+| Morning | 08:00 to 12:00 |
+| Afternoon | 12:00 to 16:00 |
+| Evening | 16:00 to 20:00 |
+| Urgent / Now / Jaldi / Ventane | Within 2 hours |
 
-## Urgency levels
+## Urgency Levels
 
 | Level | Meaning |
 |---|---|
-| emergency | Safety risk (gas, sparks, shock, flooding). Show safety steps first. |
-| today | User wants it today |
-| flexible | Any time in the next few days |
+| Emergency | Safety risk involving gas, sparks, electric shock, or flooding. |
+| Today | The user wants the service today. |
+| Flexible | The user can accept a booking within the next few days. |
 
-## Slots
+- Emergency requests must show safety instructions before booking.
 
-- Slot length: 2 hours
-- Bookings allowed: 08:00 to 20:00, today plus 7 days
+## Slot Rules
 
-## Booking states
+- Each booking slot has a start time and an end time.
+- The documented slot length is 2 hours.
+- Bookings are allowed between 08:00 and 20:00.
+- Bookings can be requested for today and the next 7 days.
+- Each provider slot has a booked or available status.
+- A booking record can reference only one unique provider slot.
 
-```
-pending -> confirmed -> completed
-pending -> cancelled
-confirmed -> rescheduled -> confirmed
-confirmed -> cancelled
-any -> failed (system error)
-```
+## Provider Rules
 
-## Cancel and reschedule
+- Provider search returns active providers matching the requested service and city.
+- Provider search orders matching providers by rating from highest to lowest.
+- Provider search returns a maximum of 5 providers by default.
+- The current project has no provider app.
+- The current project does not implement automatic provider acceptance.
+- Provider availability filtering is not implemented yet.
 
-- Free cancel or reschedule up to 1 hour before the slot.
+## Booking States
 
-## Provider side
+The booking model supports these statuses:
 
-There is no provider app. The matched provider accepts every booking automatically.
+- pending
+- confirmed
+- rescheduled
+- cancelled
+- completed
+- failed
 
-## Clarifying questions
+## Cancellation and Rescheduling
 
-- Ask one question at a time.
-- After 3 unanswered or unclear answers, create a manual ticket for the admin.
+- The existing business rule allows free cancellation or rescheduling up to 1 hour before the slot.
+- The current backend does not implement cancellation or rescheduling limits.
+
+## Clarifying Questions
+
+- The assistant asks one question at a time.
+- After 3 unanswered or unclear answers, the assistant creates a manual ticket for the admin.
+
+## Open Questions
+
+1. Should emergency requests have an additional price multiplier?
+2. Should same-day or urgent requests have an additional service charge?
+3. Should provider working hours be fixed or configurable for each provider?
+4. How many bookings can one provider accept in the same time slot?
+5. How many times can a customer reschedule a booking?
+6. Should cancellation within 1 hour of the slot incur a cancellation fee?
+7. What should happen when no active provider is available for the requested service and city?
+8. Should the system automatically assign the highest-rated available provider?
+9. Should providers be allowed to reject or manually accept bookings?
+10. Should the system offer the next available slot when the requested slot is unavailable?
