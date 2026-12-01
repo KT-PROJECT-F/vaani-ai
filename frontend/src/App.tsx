@@ -1,13 +1,22 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { sendChat, sendVoice } from "./api/client";
 import type { ChatResponse } from "./api/types";
 import { ResultCard } from "./components/ResultCard";
 import { useRecorder } from "./hooks/useRecorder";
 
 const EXAMPLES = [
-  "My kitchen sink is leaking badly and water is all over the floor. I need a plumber urgently this evening at Benz Circle, Vijayawada.",
-  "మా ఇంట్లో కరెంట్ పోయింది, ఫ్యూజ్ ఎగిరిపోయింది. ఒక ఎలక్ట్రీషియన్‌ని గుంటూరుకి పంపండి, ఈరోజే కావాలి.",
-  "Ghar mein paani nahi aa raha, please ek water tanker bhej do jaldi, Madhapur, Hyderabad.",
+  {
+    language: "EN",
+    text: "My kitchen sink is leaking badly and water is all over the floor. I need a plumber urgently this evening at Benz Circle, Vijayawada.",
+  },
+  {
+    language: "తె",
+    text: "మా ఇంట్లో కరెంట్ పోయింది, ఫ్యూజ్ ఎగిరిపోయింది. ఒక ఎలక్ట్రీషియన్‌ని గుంటూరుకి పంపండి, ఈరోజే కావాలి.",
+  },
+  {
+    language: "Mix",
+    text: "Ghar mein paani nahi aa raha, please ek water tanker bhej do jaldi, Madhapur, Hyderabad.",
+  },
 ];
 
 // Starter screen. TODO (Pair 4): chat history, booking cards, shadcn/ui, admin dashboard route.
@@ -17,25 +26,51 @@ export default function App() {
   const [transcript, setTranscript] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
   const recorder = useRecorder();
 
-  async function run(task: () => Promise<void>) {
+  const hasContent =
+    text.length > 0 ||
+    result !== null ||
+    transcript !== undefined ||
+    error !== null;
+
+  function handleClear() {
+    requestId.current += 1;
+    setText("");
+    setResult(null);
+    setTranscript(undefined);
+    setError(null);
+    setLoading(false);
+  }
+
+  async function run(task: (currentRequestId: number) => Promise<void>) {
+    const currentRequestId = ++requestId.current;
     setLoading(true);
     setError(null);
+
     try {
-      await task();
+      await task(currentRequestId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      if (requestId.current === currentRequestId) {
+        setError(e instanceof Error ? e.message : "Something went wrong");
+      }
     } finally {
-      setLoading(false);
+      if (requestId.current === currentRequestId) {
+        setLoading(false);
+      }
     }
   }
 
   function submitText(message: string) {
     if (!message.trim()) return;
-    run(async () => {
+
+    run(async (currentRequestId) => {
       setTranscript(undefined);
-      setResult(await sendChat(message));
+      const response = await sendChat(message);
+
+      if (requestId.current !== currentRequestId) return;
+      setResult(response);
     });
   }
 
@@ -44,17 +79,22 @@ export default function App() {
       await recorder.start();
       return;
     }
+
     const audio = await recorder.stop();
-    run(async () => {
+
+    run(async (currentRequestId) => {
       const res = await sendVoice(audio);
+
+      if (requestId.current !== currentRequestId) return;
+
       setTranscript(res.transcript);
       setResult(res);
+
       if (res.reply_audio_base64) {
         new Audio(`data:audio/mpeg;base64,${res.reply_audio_base64}`).play();
       }
     });
   }
-
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-4 py-10">
       <header>
@@ -93,20 +133,36 @@ export default function App() {
         >
           Go
         </button>
+        {hasContent && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-slate-700 hover:bg-slate-100"
+          >
+            Clear
+          </button>
+        )}
       </form>
 
       <div className="flex flex-col gap-2">
         <p className="text-sm text-slate-500">Try an example</p>
-        {EXAMPLES.map((ex) => (
+        {EXAMPLES.map(({ language, text: example }) => (
           <button
-            key={ex}
+            key={example}
             onClick={() => {
-              setText(ex);
-              submitText(ex);
+              setText(example);
+              submitText(example);
             }}
             className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm hover:bg-slate-100"
           >
-            {ex}
+            <span
+              aria-label={language === "EN" ? "English" : language === "తె" ? "Telugu" : "Mixed language"}
+              title={language === "EN" ? "English" : language === "తె" ? "Telugu" : "Mixed language"}
+              className="mr-2 rounded-md bg-indigo-100 px-2 py-1 text-xs font-semibold text-indigo-700"
+            >
+              {language}
+            </span>
+            {example}
           </button>
         ))}
       </div>
@@ -117,3 +173,4 @@ export default function App() {
     </main>
   );
 }
+
