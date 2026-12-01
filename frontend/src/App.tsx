@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useRef, useState } from "react";
 import { sendChat, sendVoice } from "./api/client";
 import type { ChatResponse } from "./api/types";
 import { ResultCard } from "./components/ResultCard";
@@ -26,6 +26,7 @@ export default function App() {
   const [transcript, setTranscript] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
   const recorder = useRecorder();
 
   const hasContent =
@@ -35,29 +36,41 @@ export default function App() {
     error !== null;
 
   function handleClear() {
+    requestId.current += 1;
     setText("");
     setResult(null);
     setTranscript(undefined);
     setError(null);
+    setLoading(false);
   }
 
-  async function run(task: () => Promise<void>) {
+  async function run(task: (currentRequestId: number) => Promise<void>) {
+    const currentRequestId = ++requestId.current;
     setLoading(true);
     setError(null);
+
     try {
-      await task();
+      await task(currentRequestId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      if (requestId.current === currentRequestId) {
+        setError(e instanceof Error ? e.message : "Something went wrong");
+      }
     } finally {
-      setLoading(false);
+      if (requestId.current === currentRequestId) {
+        setLoading(false);
+      }
     }
   }
 
   function submitText(message: string) {
     if (!message.trim()) return;
-    run(async () => {
+
+    run(async (currentRequestId) => {
       setTranscript(undefined);
-      setResult(await sendChat(message));
+      const response = await sendChat(message);
+
+      if (requestId.current !== currentRequestId) return;
+      setResult(response);
     });
   }
 
@@ -66,17 +79,22 @@ export default function App() {
       await recorder.start();
       return;
     }
+
     const audio = await recorder.stop();
-    run(async () => {
+
+    run(async (currentRequestId) => {
       const res = await sendVoice(audio);
+
+      if (requestId.current !== currentRequestId) return;
+
       setTranscript(res.transcript);
       setResult(res);
+
       if (res.reply_audio_base64) {
         new Audio(`data:audio/mpeg;base64,${res.reply_audio_base64}`).play();
       }
     });
   }
-
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-4 py-10">
       <header>
@@ -137,7 +155,11 @@ export default function App() {
             }}
             className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm hover:bg-slate-100"
           >
-            <span className="mr-2 rounded-md bg-indigo-100 px-2 py-1 text-xs font-semibold text-indigo-700">
+            <span
+              aria-label={language === "EN" ? "English" : language === "తె" ? "Telugu" : "Mixed language"}
+              title={language === "EN" ? "English" : language === "తె" ? "Telugu" : "Mixed language"}
+              className="mr-2 rounded-md bg-indigo-100 px-2 py-1 text-xs font-semibold text-indigo-700"
+            >
               {language}
             </span>
             {example}
