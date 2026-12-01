@@ -59,22 +59,12 @@ def invoke_structured(schema: type[Any], system_prompt: str, user_text: str) -> 
 
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_text)]
     last_error: Exception | None = None
-
     for model in models:
         try:
-            if type(model).__name__ == "ChatGroq":
-                return model.with_structured_output(
-                    schema,
-                    method="json_schema",
-                    strict=False,
-                ).invoke(messages)
-
             return model.with_structured_output(schema).invoke(messages)
-
         except Exception as exc:  # noqa: BLE001 - try the next provider
             logger.warning("LLM %s failed: %s", type(model).__name__, exc)
             last_error = exc
-
     raise RuntimeError("All LLM providers failed") from last_error
 
 

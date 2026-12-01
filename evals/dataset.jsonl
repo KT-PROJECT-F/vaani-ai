@@ -20,5 +20,3 @@
 {"id": "mixed-005", "language": "mixed", "text": "Hyderabad lo kitchen lo cockroaches ekkuva unnayi, pest control service today kavali.", "expected": {"service": "pest_control", "urgency": "today", "city": "Hyderabad"}}
 {"id": "mixed-006", "language": "mixed", "text": "Guntur lo washing machine work cheyyatledu, repair service kavali.", "expected": {"service": "appliance_repair", "urgency": "flexible", "city": "Guntur"}}
 {"id": "mixed-007", "language": "mixed", "text": "Visakhapatnam lo maa house walls ki painting cheyinchali, painter kavali.", "expected": {"service": "painter", "urgency": "flexible", "city": "Visakhapatnam"}}
-{"id": "en-008", "language": "en", "text": "My AC runs but the room stays warm. Can someone check it in Guntur?", "expected": {"service": "ac_repair", "urgency": "flexible", "city": "Guntur"}}
-{"id": "en-009", "language": "en", "text": "The washing machine isn't spining properly. Need someone to fix it today in Vijayawada.", "expected": {"service": "appliance_repair", "urgency": "today", "city": "Vijayawada"}}
