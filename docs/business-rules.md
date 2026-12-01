@@ -1,6 +1,8 @@
 # Business Rules
 
-These rules describe the current Vaani AI behaviour. Rules not yet implemented are listed under Open Questions.
+These rules define the expected business behaviour of Vaani AI. Rules that are decided but not yet implemented are marked as "not implemented yet".
+
+These rules may only be changed through a PR reviewed by the mentor.
 
 ## Supported Cities
 
@@ -58,6 +60,7 @@ All times are in IST.
 - Bookings can be requested for today and the next 7 days.
 - Each provider slot has a booked or available status.
 - A booking record can reference only one unique provider slot.
+- Each provider slot can have at most one booking.
 
 ## Provider Rules
 
@@ -65,23 +68,24 @@ All times are in IST.
 - Provider search orders matching providers by rating from highest to lowest.
 - Provider search returns a maximum of 5 providers by default.
 - The current project has no provider app.
-- The current project does not implement automatic provider acceptance.
+- The matched provider automatically accepts every booking (not implemented yet).
 - Provider availability filtering is not implemented yet.
 
 ## Booking States
 
-The booking model supports these statuses:
+Allowed status transitions (not implemented yet):
 
-- pending
-- confirmed
-- rescheduled
-- cancelled
-- completed
-- failed
+```text
+pending -> confirmed -> completed
+pending -> cancelled
+confirmed -> rescheduled -> confirmed
+confirmed -> cancelled
+any -> failed (system error)
+```
 
 ## Cancellation and Rescheduling
 
-- The existing business rule allows free cancellation or rescheduling up to 1 hour before the slot.
+- The existing business rule allows free cancellation or rescheduling up to 1 hour before the slot (not implemented yet).
 - The current backend does not implement cancellation or rescheduling limits.
 
 ## Clarifying Questions
@@ -94,10 +98,7 @@ The booking model supports these statuses:
 1. Should emergency requests have an additional price multiplier?
 2. Should same-day or urgent requests have an additional service charge?
 3. Should provider working hours be fixed or configurable for each provider?
-4. How many bookings can one provider accept in the same time slot?
-5. How many times can a customer reschedule a booking?
-6. Should cancellation within 1 hour of the slot incur a cancellation fee?
-7. What should happen when no active provider is available for the requested service and city?
-8. Should the system automatically assign the highest-rated available provider?
-9. Should providers be allowed to reject or manually accept bookings?
-10. Should the system offer the next available slot when the requested slot is unavailable?
+4. How many times can a customer reschedule a booking?
+5. Should cancellation within 1 hour of the slot incur a cancellation fee?
+6. What should happen when no active provider is available for the requested service and city?
+7. Should the system offer the next available slot when the requested slot is unavailable?
