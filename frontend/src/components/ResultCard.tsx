@@ -19,7 +19,7 @@ export function ResultCard({ result, transcript }: { result: ChatResponse; trans
       )}
 
       {/* Safety Alert */}
-      {result.safety_steps?.length > 0 && (
+      {result.safety_steps.length > 0 && (
         <div
           role="alert"
           className="mb-4 rounded-lg border border-red-300 bg-red-50 p-4"
