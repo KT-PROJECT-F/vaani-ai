@@ -1,5 +1,9 @@
 import axios from "axios";
-import type { ChatResponse, VoiceResponse } from "./types";
+import type {
+  ChatResponse,
+  Provider,
+  VoiceResponse,
+} from "./types";
 
 // All API calls go through this file.
 const api = axios.create({
@@ -16,5 +20,15 @@ export async function sendVoice(audio: Blob): Promise<VoiceResponse> {
   const form = new FormData();
   form.append("file", audio, "request.webm");
   const { data } = await api.post<VoiceResponse>("/voice", form);
+  return data;
+}
+
+export async function getProviders(
+  service: string,
+  city: string,
+): Promise<Provider[]> {
+  const { data } = await api.get<Provider[]>("/providers", {
+    params: { service, city },
+  });
   return data;
 }
