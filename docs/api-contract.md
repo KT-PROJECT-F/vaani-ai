@@ -325,6 +325,33 @@ Response:
   ]
 }
 ```
+## Rate limiting
+
+The public API endpoints have per-IP rate limits:
+
+| Endpoint | Default limit |
+|---|---|
+| POST `/api/v1/chat` | 20 requests per minute |
+| POST `/api/v1/voice` | 10 requests per minute |
+| GET `/api/v1/providers` | 60 requests per minute |
+
+These limits can be configured using the following environment variables:
+
+- `CHAT_RATE_LIMIT`
+- `VOICE_RATE_LIMIT`
+- `PROVIDERS_RATE_LIMIT`
+
+**Rate limit exceeded — HTTP 429**
+
+When a client exceeds its allowed request limit, the API returns HTTP 429.
+
+Example response:
+
+```json
+{
+  "detail": "Rate limit exceeded"
+}
+```
 
 ## Other endpoints
 
