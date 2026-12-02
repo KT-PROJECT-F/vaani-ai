@@ -190,7 +190,7 @@ Returned when no speech-to-text provider is available.
 Request:
 
 ```bash
-curl.exe -i -X POST http://127.0.0.1:8000/api/v1/voice -F "file=@test-audio.wav;type=audio/wav"
+curl -i -X POST http://localhost:8000/api/v1/voice -F "file=@test-audio.wav;type=audio/wav"
 ```
 
 Response:
@@ -225,23 +225,64 @@ Optional query parameter:
 Request:
 
 ```bash
-curl.exe -i "http://127.0.0.1:8000/api/v1/providers?service=plumber&city=Vijayawada"
+curl -i "http://localhost:8000/api/v1/providers?service=plumber&city=Vijayawada"
 ```
 
 Response:
 
 ```json
-[]
+[
+  {
+    "id": 44,
+    "name": "Ravi Rao",
+    "service_code": "plumber",
+    "city": "Vijayawada",
+    "area": "Patamata",
+    "rating": 4.1,
+    "price_min": 200,
+    "price_max": 600
+  },
+  {
+    "id": 42,
+    "name": "Gopi Naidu",
+    "service_code": "plumber",
+    "city": "Vijayawada",
+    "area": "Patamata",
+    "rating": 3.9,
+    "price_min": 200,
+    "price_max": 600
+  },
+  {
+    "id": 41,
+    "name": "Lakshmi Rao",
+    "service_code": "plumber",
+    "city": "Vijayawada",
+    "area": "Patamata",
+    "rating": 3.8,
+    "price_min": 200,
+    "price_max": 600
+  },
+  {
+    "id": 43,
+    "name": "Anil Rao",
+    "service_code": "plumber",
+    "city": "Vijayawada",
+    "area": "Gunadala",
+    "rating": 3.6,
+    "price_min": 200,
+    "price_max": 600
+  }
+]
 ```
 
-This is the actual captured response. No matching providers were returned.
+This is the actual captured response after running the project seed script.
 
 **Missing required parameter — HTTP 422**
 
 Request:
 
 ```bash
-curl.exe -i "http://127.0.0.1:8000/api/v1/providers?city=Vijayawada"
+curl -i "http://localhost:8000/api/v1/providers?city=Vijayawada"
 ```
 
 Response:
@@ -264,7 +305,7 @@ Response:
 Request:
 
 ```bash
-curl.exe -i "http://127.0.0.1:8000/api/v1/providers?service=plumber&city=Vijayawada&limit=100"
+curl -i "http://localhost:8000/api/v1/providers?service=plumber&city=Vijayawada&limit=100"
 ```
 
 Response:
