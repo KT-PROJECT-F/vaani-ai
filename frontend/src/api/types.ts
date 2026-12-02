@@ -30,4 +30,16 @@ export interface VoiceResponse extends ChatResponse {
   transcript: string;
   stt_provider: string;
   reply_audio_base64: string | null;
+  timings_ms?: Record<string, number> | null;
+}
+
+export interface Provider {
+  id: number;
+  name: string;
+  service_code: string;
+  city: string;
+  area: string;
+  rating: number;
+  price_min: number;
+  price_max: number;
 }

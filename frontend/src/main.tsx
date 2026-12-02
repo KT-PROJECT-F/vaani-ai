@@ -1,19 +1,58 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import {
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import axios from "axios";
 import App from "./App";
 import AdminPage from "./pages/AdminPage";
 import NotFound from "./pages/NotFound";
 import "./index.css";
 
+const shouldRetry = (failureCount: number, error: Error) => {
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+
+    // Never retry client errors (4xx).
+    if (status !== undefined && status >= 400 && status < 500) {
+      return false;
+    }
+
+    // Retry network errors only once.
+    if (status === undefined) {
+      return failureCount < 1;
+    }
+
+    // Do not retry other HTTP errors.
+    return false;
+  }
+
+  return false;
+};
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: shouldRetry,
+    },
+    mutations: {
+      retry: shouldRetry,
+    },
+  },
+});
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<App />} />
-        <Route path="/admin" element={<AdminPage />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </BrowserRouter>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<App />} />
+          <Route path="/admin" element={<AdminPage />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </BrowserRouter>
+    </QueryClientProvider>
   </StrictMode>,
 );

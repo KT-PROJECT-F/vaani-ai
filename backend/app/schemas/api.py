@@ -25,6 +25,7 @@ class VoiceOut(ChatOut):
     transcript: str
     stt_provider: str
     reply_audio_base64: str | None = None
+    timings_ms: dict[str, float] | None = None
 
 
 class ProviderOut(BaseModel):
