@@ -8,6 +8,8 @@ Uses the configured LLM extractor when available, otherwise rule-based extractio
 Rate-limit errors are retried before falling back to rule-based extraction.
 """
 
+# ruff: noqa: RUF100
+
 import argparse
 import json
 import sys
@@ -18,9 +20,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
-from app.agent.nodes.extract import rule_based_extract
-from app.agent.schemas import ServiceRequest
-from app.llm.router import make_structured_extractor
+from app.agent.nodes.extract import rule_based_extract  # noqa: E402
+from app.agent.schemas import ServiceRequest  # noqa: E402
+from app.llm.router import make_structured_extractor  # noqa: E402
 
 DATASET = Path(__file__).resolve().parent / "dataset.jsonl"
 FIELDS = ["service", "urgency", "city", "area", "time_window"]
@@ -147,7 +149,7 @@ def main() -> int:
                     f"{case['id']}: {field} expected={expected!r} got={actual!r}"
                 )
 
-        if index < len(cases) - 1 and args.delay:
+        if mode == "llm" and index < len(cases) - 1 and args.delay:
             time.sleep(args.delay)
 
     total = sum(field in case["expected"] for case in cases for field in FIELDS)

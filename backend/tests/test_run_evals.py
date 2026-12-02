@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 RUNNER_PATH = Path(__file__).resolve().parents[2] / "evals" / "run_evals.py"
 SPEC = importlib.util.spec_from_file_location("run_evals", RUNNER_PATH)
 run_evals = importlib.util.module_from_spec(SPEC)
@@ -13,7 +15,7 @@ sys.modules["run_evals"] = run_evals
 SPEC.loader.exec_module(run_evals)
 
 
-def make_result(**overrides):
+def make_result(**overrides: object) -> SimpleNamespace:
     values = {
         "service": "plumber",
         "urgency": "today",
@@ -25,7 +27,11 @@ def make_result(**overrides):
     return SimpleNamespace(**values)
 
 
-def write_dataset(tmp_path, monkeypatch, count=1):
+def write_dataset(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    count: int = 1,
+) -> None:
     cases = [
         {
             "id": f"test-{i}",
@@ -49,11 +55,11 @@ def write_dataset(tmp_path, monkeypatch, count=1):
     monkeypatch.setattr(run_evals, "DATASET", dataset)
 
 
-def test_retries_rate_limit_then_succeeds():
+def test_retries_rate_limit_then_succeeds() -> None:
     calls = 0
     waits = []
 
-    def fake_extract(text):
+    def fake_extract(text: str) -> SimpleNamespace:
         nonlocal calls
         calls += 1
         if calls == 1:
@@ -74,11 +80,11 @@ def test_retries_rate_limit_then_succeeds():
     assert waits == [1]
 
 
-def test_falls_back_after_maximum_retries():
+def test_falls_back_after_maximum_retries() -> None:
     calls = 0
     waits = []
 
-    def fake_extract(text):
+    def fake_extract(text: str) -> SimpleNamespace:
         nonlocal calls
         calls += 1
         raise RuntimeError("429 rate limit exceeded")
@@ -97,11 +103,11 @@ def test_falls_back_after_maximum_retries():
     assert waits == [1, 2, 4]
 
 
-def test_does_not_retry_non_rate_limit_error():
+def test_does_not_retry_non_rate_limit_error() -> None:
     calls = 0
     waits = []
 
-    def fake_extract(text):
+    def fake_extract(text: str) -> SimpleNamespace:
         nonlocal calls
         calls += 1
         raise ValueError("Invalid extraction response")
@@ -120,7 +126,7 @@ def test_does_not_retry_non_rate_limit_error():
     assert waits == []
 
 
-def test_detects_wrapped_rate_limit_error():
+def test_detects_wrapped_rate_limit_error() -> None:
     try:
         try:
             raise RuntimeError("429 rate limit exceeded")
@@ -130,15 +136,18 @@ def test_detects_wrapped_rate_limit_error():
         assert run_evals.is_rate_limit_error(wrapped) is True
 
 
-def test_does_not_detect_unrelated_error():
+def test_does_not_detect_unrelated_error() -> None:
     error = RuntimeError("Invalid JSON response")
     assert run_evals.is_rate_limit_error(error) is False
 
 
-def test_main_fails_when_fallback_ratio_exceeds_limit(tmp_path, monkeypatch):
+def test_main_fails_when_fallback_ratio_exceeds_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     write_dataset(tmp_path, monkeypatch, count=2)
 
-    def failing_extractor(text):
+    def failing_extractor(text: str) -> SimpleNamespace:
         raise ValueError("Extraction failed")
 
     monkeypatch.setattr(run_evals, "make_structured_extractor", lambda: failing_extractor)
@@ -150,7 +159,10 @@ def test_main_fails_when_fallback_ratio_exceeds_limit(tmp_path, monkeypatch):
     assert run_evals.main() == 1
 
 
-def test_rule_based_mode_ignores_fallback_threshold_and_delays_between_cases(tmp_path, monkeypatch):
+def test_rule_based_mode_ignores_fallback_threshold_and_does_not_delay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     write_dataset(tmp_path, monkeypatch, count=2)
 
     waits = []
@@ -161,9 +173,9 @@ def test_rule_based_mode_ignores_fallback_threshold_and_delays_between_cases(tmp
     monkeypatch.setattr(sys, "argv", ["run_evals.py", "--delay", "1", "--max-fallback-ratio", "0"])
 
     assert run_evals.main() == 0
-    assert waits == [1.0]
+    assert waits == []
 
 
-def test_does_not_treat_unrelated_429_reference_as_rate_limit():
+def test_does_not_treat_unrelated_429_reference_as_rate_limit() -> None:
     error = RuntimeError("Customer ID 429 not found")
     assert run_evals.is_rate_limit_error(error) is False
