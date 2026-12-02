@@ -24,4 +24,5 @@ export interface VoiceResponse extends ChatResponse {
   transcript: string;
   stt_provider: string;
   reply_audio_base64: string | null;
+  timings_ms?: Record<string, number> | null;
 }
