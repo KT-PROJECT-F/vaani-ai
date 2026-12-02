@@ -1,4 +1,4 @@
-from app.agent.nodes.extract import rule_based_extract
+from app.agent.nodes.extract import extract_details_node, rule_based_extract
 
 
 def test_english_sample() -> None:
@@ -37,3 +37,41 @@ def test_word_boundaries() -> None:
 def test_missing_city() -> None:
     r = rule_based_extract("Need an electrician")
     assert r.missing_fields() == ["city"]
+
+
+def test_hindi_carpenter_and_vijayawada_pest_control() -> None:
+    carpenter = rule_based_extract(
+        "Tirupati mein mere ghar ka lakdi ka darwaza toot gaya hai. "
+        "Ek carpenter bhej dijiye, aaj hi kaam karwana hai."
+    )
+    assert carpenter.service == "carpenter"
+    assert carpenter.city == "Tirupati"
+    assert carpenter.urgency == "today"
+
+    pest_control = rule_based_extract(
+        "विजयवाड़ा में मेरे घर की रसोई में बहुत सारे कॉकरोच हैं। मुझे पेस्ट कंट्रोल की सेवा चाहिए।"
+    )
+    assert pest_control.service == "pest_control"
+    assert pest_control.city == "Vijayawada"
+
+
+def test_llm_cannot_infer_city_from_locality() -> None:
+    message = "Washing machine stopped spinning, need repair today in Patamata."
+
+    def fake_extractor(text: str):
+        request = rule_based_extract(text)
+        return request.model_copy(
+            update={
+                "service": "appliance_repair",
+                "urgency": "today",
+                "city": "Vijayawada",
+            }
+        )
+
+    result = extract_details_node(
+        {"message": message},
+        fake_extractor,
+    )
+    assert result["request"].service == "appliance_repair"
+    assert result["request"].urgency == "today"
+    assert result["request"].city is None

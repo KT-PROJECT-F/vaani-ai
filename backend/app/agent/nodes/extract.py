@@ -35,9 +35,9 @@ SERVICE_KEYWORDS: list[tuple[ServiceType, list[str]]] = [
     ),
     ("plumber", ["plumber", "leak", "sink", "tap", "pipe", "drain", "ప్లంబర్", "नल"]),
     ("ac_repair", ["ac", "air conditioner", "not cooling", "ఏసీ"]),
-    ("carpenter", ["carpenter", "door", "furniture", "wood"]),
+    ("carpenter", ["carpenter", "door", "furniture", "wood", "लकड़ी", "दरवाजा", "बढ़ई"]),
     ("house_cleaning", ["cleaning", "deep clean", "maid"]),
-    ("pest_control", ["pest", "cockroach", "termite", "rats", "mosquito"]),
+    ("pest_control", ["pest", "cockroach", "termite", "rats", "mosquito", "कॉकरोच", "पेस्ट कंट्रोल"]),
     ("appliance_repair", ["washing machine", "fridge", "refrigerator", "microwave"]),
     ("ro_service", ["ro", "purifier", "water filter"]),
     ("painter", ["paint", "painter", "wall colour", "wall color"]),
@@ -45,7 +45,7 @@ SERVICE_KEYWORDS: list[tuple[ServiceType, list[str]]] = [
 
 CITY_KEYWORDS: dict[str, list[str]] = {
     "Hyderabad": ["hyderabad", "హైదరాబాద్", "हैदराबाद"],
-    "Vijayawada": ["vijayawada", "bezawada", "విజయవాడ"],
+    "Vijayawada": ["vijayawada", "bezawada", "విజయవాడ", "विजयवाड़ा"],
     "Guntur": ["guntur", "గుంటూరు"],
     "Visakhapatnam": ["visakhapatnam", "vizag", "విశాఖ"],
     "Tirupati": ["tirupati", "తిరుపతి"],
@@ -58,6 +58,7 @@ TODAY_WORDS = [
     "now",
     "asap",
     "jaldi",
+    "aaj hi",
     "tonight",
     "this evening",
     "ventane",
@@ -127,7 +128,24 @@ def extract_details_node(state: AgentState, extractor: Extractor | None) -> Agen
     text = state["message"]
     if extractor is not None:
         try:
-            return {"request": extractor(text)}
+            request = extractor(text)
+
+            # Only accept a city explicitly mentioned in the user's message.
+            explicit_city = next(
+                (
+                    name
+                    for name, words in CITY_KEYWORDS.items()
+                    if contains_any(text.lower(), words)
+                ),
+                None,
+            )
+
+            if request.city != explicit_city:
+                request = request.model_copy(update={"city": explicit_city})
+
+            return {"request": request}
+
         except Exception:
             logger.exception("LLM extraction failed, using rule-based extractor")
+
     return {"request": rule_based_extract(text)}

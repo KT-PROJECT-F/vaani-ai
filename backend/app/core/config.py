@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     groq_model_fast: str = "openai/gpt-oss-20b"
     groq_model_smart: str = "openai/gpt-oss-120b"
     google_api_key: str = ""
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-3.8-flash"
 
     # Local fallbacks (16 GB laptops only)
     enable_local_fallbacks: bool = False
