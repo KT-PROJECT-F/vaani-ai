@@ -46,9 +46,15 @@ SERVICE_KEYWORDS: list[tuple[ServiceType, list[str]]] = [
 CITY_KEYWORDS: dict[str, list[str]] = {
     "Hyderabad": ["hyderabad", "హైదరాబాద్", "हैदराबाद"],
     "Vijayawada": ["vijayawada", "bezawada", "విజయవాడ", "विजयवाड़ा"],
-    "Guntur": ["guntur", "గుంటూరు"],
-    "Visakhapatnam": ["visakhapatnam", "vizag", "విశాఖ"],
-    "Tirupati": ["tirupati", "తిరుపతి"],
+    "Guntur": ["guntur", "గుంటూరు", "गुंटूर"],
+    "Visakhapatnam": [
+        "visakhapatnam",
+        "vizag",
+        "విశాఖ",
+        "विशाखापत्तनम",
+        "विशाखापट्टनम",
+    ],
+    "Tirupati": ["tirupati", "తిరుపతి", "तिरुपति"],
 }
 
 EMERGENCY_WORDS = ["gas", "spark", "shock", "fire", "smoke", "flood", "గ్యాస్", "షాక్"]

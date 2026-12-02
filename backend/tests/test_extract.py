@@ -1,4 +1,5 @@
 from app.agent.nodes.extract import extract_details_node, rule_based_extract
+from app.agent.schemas import ServiceRequest
 
 
 def test_english_sample() -> None:
@@ -39,26 +40,33 @@ def test_missing_city() -> None:
     assert r.missing_fields() == ["city"]
 
 
-def test_hindi_carpenter_and_vijayawada_pest_control() -> None:
-    carpenter = rule_based_extract(
-        "Tirupati mein mere ghar ka lakdi ka darwaza toot gaya hai. "
-        "Ek carpenter bhej dijiye, aaj hi kaam karwana hai."
-    )
+def test_hindi_keyword_variants() -> None:
+    carpenter = rule_based_extract("Guntur mein almari repair ke liye carpenter chahiye, aaj hi.")
     assert carpenter.service == "carpenter"
-    assert carpenter.city == "Tirupati"
+    assert carpenter.city == "Guntur"
     assert carpenter.urgency == "today"
 
-    pest_control = rule_based_extract(
-        "विजयवाड़ा में मेरे घर की रसोई में बहुत सारे कॉकरोच हैं। मुझे पेस्ट कंट्रोल की सेवा चाहिए।"
-    )
+    pest_control = rule_based_extract("गुंटूर में मेरे घर में बहुत कॉकरोच हैं।")
     assert pest_control.service == "pest_control"
-    assert pest_control.city == "Vijayawada"
+    assert pest_control.city == "Guntur"
+
+
+def test_hindi_visakhapatnam_city_is_preserved() -> None:
+    def fake_extractor(text: str) -> ServiceRequest:
+        return ServiceRequest(service="ac_repair", city="Visakhapatnam")
+
+    for spelling in ("विशाखापत्तनम", "विशाखापट्टनम"):
+        result = extract_details_node(
+            {"message": f"{spelling} में मेरा एसी ठंडा नहीं कर रहा है।"},
+            fake_extractor,
+        )
+        assert result["request"].city == "Visakhapatnam"
 
 
 def test_llm_cannot_infer_city_from_locality() -> None:
     message = "Washing machine stopped spinning, need repair today in Patamata."
 
-    def fake_extractor(text: str):
+    def fake_extractor(text: str) -> ServiceRequest:
         request = rule_based_extract(text)
         return request.model_copy(
             update={

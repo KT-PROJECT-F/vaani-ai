@@ -72,16 +72,7 @@ def invoke_structured(schema: type[Any], system_prompt: str, user_text: str) -> 
 
     for model in models:
         try:
-            if type(model).__name__ == "ChatGroq":
-                structured_model = model.with_structured_output(
-                    schema,
-                    method="json_mode",
-                )
-            else:
-                structured_model = model.with_structured_output(schema)
-
-            return structured_model.invoke(messages)
-
+            return model.with_structured_output(schema).invoke(messages)
         except Exception as exc:
             logger.warning(
                 "LLM %s failed: %s",

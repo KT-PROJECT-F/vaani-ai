@@ -1,7 +1,7 @@
 """The structured output the agent extracts from every request."""
 
 import re
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -54,19 +54,7 @@ SERVICE_ALIASES = {
     "wall painting": "painter",
 }
 
-VALID_SERVICES = {
-    "plumber",
-    "electrician",
-    "water_tanker",
-    "ac_repair",
-    "carpenter",
-    "house_cleaning",
-    "pest_control",
-    "appliance_repair",
-    "ro_service",
-    "painter",
-    "unknown",
-}
+VALID_SERVICES = set(get_args(ServiceType))
 
 
 class ServiceRequest(BaseModel):
@@ -127,7 +115,7 @@ class ServiceRequest(BaseModel):
 
         # Do not guess a service from vague labels such as
         # "repair", "technician", or "service".
-        return "unknown"
+        return value
 
     def missing_fields(self) -> list[str]:
         missing: list[str] = []
