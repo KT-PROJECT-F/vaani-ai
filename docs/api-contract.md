@@ -175,7 +175,7 @@ Response:
 
 **No speech detected — HTTP 422**
 
-Expected by the endpoint when the transcription provider returns no transcript. Actual response not captured.
+Expected when the transcription provider returns no transcript. Actual response not captured.
 
 ```json
 {
@@ -185,14 +185,21 @@ Expected by the endpoint when the transcription provider returns no transcript. 
 
 **Speech-to-text unavailable — HTTP 503**
 
-Expected when the speech-to-text provider raises `STTUnavailableError`. Actual response not captured.
+Returned when no speech-to-text provider is available.
 
-```json
-The response detail depends on the actual STTUnavailableError exception message.
-The exact HTTP 503 response was not captured during local testing.
+Request:
+
+```bash
+curl.exe -i -X POST http://127.0.0.1:8000/api/v1/voice -F "file=@test-audio.wav;type=audio/wav"
 ```
 
-The HTTP 503 response detail depends on the actual exception message.
+Response:
+
+```json
+{
+  "detail": "No speech-to-text provider available. Set GROQ_API_KEY."
+}
+```
 
 ## 4. GET /api/v1/providers
 
@@ -215,7 +222,68 @@ Optional query parameter:
 
 **Success response — HTTP 200**
 
-Not captured because the local PostgreSQL database was unavailable during testing. Do not treat an illustrative response as a verified result.
+Request:
+
+```bash
+curl.exe -i "http://127.0.0.1:8000/api/v1/providers?service=plumber&city=Vijayawada"
+```
+
+Response:
+
+```json
+[]
+```
+
+This is the actual captured response. No matching providers were returned.
+
+**Missing required parameter — HTTP 422**
+
+Request:
+
+```bash
+curl.exe -i "http://127.0.0.1:8000/api/v1/providers?city=Vijayawada"
+```
+
+Response:
+
+```json
+{
+  "detail": [
+    {
+      "type": "missing",
+      "loc": ["query", "service"],
+      "msg": "Field required",
+      "input": null
+    }
+  ]
+}
+```
+
+**Limit exceeds maximum — HTTP 422**
+
+Request:
+
+```bash
+curl.exe -i "http://127.0.0.1:8000/api/v1/providers?service=plumber&city=Vijayawada&limit=100"
+```
+
+Response:
+
+```json
+{
+  "detail": [
+    {
+      "type": "less_than_equal",
+      "loc": ["query", "limit"],
+      "msg": "Input should be less than or equal to 50",
+      "input": "100",
+      "ctx": {
+        "le": 50
+      }
+    }
+  ]
+}
+```
 
 ## Other endpoints
 
