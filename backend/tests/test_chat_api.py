@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -96,7 +96,7 @@ def test_chat_reuses_existing_session(
     monkeypatch.setattr("app.api.v1.chat.run_agent", mock_run_agent)
 
     session_id = uuid4()
-    original_last_seen = datetime(2020, 1, 1)
+    original_last_seen = datetime(2020, 1, 1, tzinfo=UTC)
 
     with db_session_factory() as db:
         db.add(
@@ -124,7 +124,13 @@ def test_chat_reuses_existing_session(
         chat_session = db.get(ChatSession, session_id)
 
         assert chat_session is not None
-        assert chat_session.last_seen_at > original_last_seen
+        assert chat_session.last_seen_at is not None
+
+        last_seen_at = chat_session.last_seen_at
+        if last_seen_at.tzinfo is None:
+            last_seen_at = last_seen_at.replace(tzinfo=UTC)
+
+        assert last_seen_at > original_last_seen
 
 
 def test_chat_unknown_session_returns_404(

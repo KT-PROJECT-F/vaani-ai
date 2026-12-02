@@ -345,3 +345,37 @@ Response:
 {
   "detail": [
     {
+      "type": "less_than_equal",
+      "loc": ["query", "limit"],
+      "msg": "Input should be less than or equal to 50",
+      "input": "100",
+      "ctx": {
+        "le": 50
+      }
+    }
+  ]
+}
+```
+
+## Other endpoints
+
+| Method | Path | Status |
+|---|---|---|
+| POST | `/telegram/webhook` | Stub (week 6) |
+
+## Planned endpoints
+
+| Method | Path | Owner |
+|---|---|---|
+| POST | `/api/v1/auth/otp/request`, `/verify` | Pair 3 |
+| POST | `/api/v1/image` | Pair 1 |
+| GET, PATCH | `/api/v1/bookings/{id}` | Pair 3 |
+| GET | `/api/v1/users/me/bookings` | Pair 3 |
+| GET, POST, PATCH | `/api/v1/admin/providers` | Pair 3 |
+| GET | `/api/v1/admin/metrics`, `/admin/tickets` | Pair 3 |
+
+## API development rule
+
+Change `backend/app/schemas/api.py` and `frontend/src/api/types.ts` in the same PR.
+
+The exported OpenAPI specification should be updated whenever the API contract changes.

@@ -12,8 +12,14 @@ export interface ServiceRequest {
   time_window: string | null;
 }
 
+export interface ChatRequest {
+  message: string;
+  session_id?: string | null;
+}
+
 export interface ChatResponse {
   reply: string;
+  session_id: string | null;
   language: Language;
   request: ServiceRequest;
   safety_steps: string[];
