@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { sendChat, sendVoice } from "./api/client";
 import type { ChatResponse } from "./api/types";
 import { ResultCard } from "./components/ResultCard";
@@ -99,19 +101,23 @@ export default function App() {
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-4 py-10">
       <header>
         <h1 className="text-3xl font-bold text-slate-900">Vaani AI</h1>
-        <p className="text-slate-600">Speak a service request in Telugu, English, Hindi or a mix.</p>
+        <p className="text-slate-600">
+          Speak a service request in Telugu, English, Hindi or a mix.
+        </p>
       </header>
 
-      <button
+      <Button
         onClick={toggleMic}
         disabled={loading}
         className={`mx-auto flex h-24 w-24 items-center justify-center rounded-full text-white shadow-lg transition ${
-          recorder.recording ? "animate-pulse bg-red-600" : "bg-indigo-600 hover:bg-indigo-700"
+          recorder.recording
+            ? "animate-pulse bg-red-600"
+            : "bg-indigo-600 hover:bg-indigo-700"
         } disabled:opacity-50`}
         aria-label={recorder.recording ? "Stop recording" : "Start recording"}
       >
         {recorder.recording ? "Stop" : "Speak"}
-      </button>
+      </Button>
 
       <form
         className="flex gap-2"
@@ -120,57 +126,72 @@ export default function App() {
           submitText(text);
         }}
       >
-        <input
+        <Input
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Or type your request"
           className="flex-1 rounded-xl border border-slate-300 px-4 py-2 focus:border-indigo-500 focus:outline-none"
         />
-        <button
+        <Button
           type="submit"
           disabled={loading}
           className="rounded-xl bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
         >
           Go
-        </button>
+        </Button>
         {hasContent && (
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={handleClear}
-            className="rounded-xl border border-slate-300 px-4 py-2 text-slate-700 hover:bg-slate-100"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-slate-700 hover:bg-slate-100"
           >
             Clear
-          </button>
+          </Button>
         )}
       </form>
 
       <div className="flex flex-col gap-2">
         <p className="text-sm text-slate-500">Try an example</p>
         {EXAMPLES.map(({ language, text: example }) => (
-          <button
+          <Button
             key={example}
+            variant="outline"
             onClick={() => {
               setText(example);
               submitText(example);
             }}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm hover:bg-slate-100"
+            className="h-auto w-full justify-start whitespace-normal rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-left text-sm text-slate-900 hover:bg-slate-100"
           >
             <span
-              aria-label={language === "EN" ? "English" : language === "తె" ? "Telugu" : "Mixed language"}
-              title={language === "EN" ? "English" : language === "తె" ? "Telugu" : "Mixed language"}
+              aria-label={
+                language === "EN"
+                  ? "English"
+                  : language === "తె"
+                    ? "Telugu"
+                    : "Mixed language"
+              }
+              title={
+                language === "EN"
+                  ? "English"
+                  : language === "తె"
+                    ? "Telugu"
+                    : "Mixed language"
+              }
               className="mr-2 rounded-md bg-indigo-100 px-2 py-1 text-xs font-semibold text-indigo-700"
             >
               {language}
             </span>
             {example}
-          </button>
+          </Button>
         ))}
       </div>
 
       {loading && <p className="text-slate-500">Thinking...</p>}
-      {error && <p className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
+      {error && (
+        <p className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>
+      )}
       {result && <ResultCard result={result} transcript={transcript} />}
     </main>
   );
 }
-
