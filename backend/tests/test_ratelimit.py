@@ -1,29 +1,28 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.agent.schemas import ServiceRequest
-from app.api.ratelimit import limiter
+from app.agent.state import AgentState
 from app.api.v1 import chat
 from app.main import app
-from app.schemas.api import ChatOut
 
 client = TestClient(app)
 
 
-async def mock_chat(body):
-    return ChatOut(
-        reply="Mock response",
-        language="en",
-        request=ServiceRequest(
+def mock_run_agent(message: str) -> AgentState:
+    return {
+        "reply": "Mock response",
+        "language": "en",
+        "request": ServiceRequest(
             service="electrician",
             city="Guntur",
         ),
-        safety_steps=[],
-    )
+        "safety_steps": [],
+    }
 
 
-def test_chat_rate_limit(monkeypatch):
-    limiter.reset()
-    monkeypatch.setattr(chat, "chat", mock_chat)
+def test_chat_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(chat, "run_agent", mock_run_agent)
 
     for _ in range(20):
         response = client.post(

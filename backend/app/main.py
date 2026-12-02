@@ -1,6 +1,6 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler as slowapi_rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from app.api.ratelimit import limiter
@@ -12,13 +12,10 @@ from app.core.logging import setup_logging
 setup_logging()
 settings = get_settings()
 
-
-def rate_limit_exceeded_handler(request: Request, exc: Exception) -> JSONResponse:
-    response = JSONResponse(
-        content={"detail": "Rate limit exceeded"},
-        status_code=429,
-    )
-    return request.app.state.limiter._inject_headers(response, request.state.view_rate_limit)
+def rate_limit_exceeded_handler(request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, RateLimitExceeded):
+        raise exc
+    return slowapi_rate_limit_exceeded_handler(request, exc)
 
 
 app = FastAPI(

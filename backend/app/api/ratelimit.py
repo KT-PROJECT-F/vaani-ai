@@ -11,4 +11,5 @@ limiter = Limiter(
     key_func=get_remote_address,
     storage_uri=storage_uri,
     headers_enabled=True,
+    in_memory_fallback_enabled=True,
 )
