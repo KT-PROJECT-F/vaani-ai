@@ -1,19 +1,30 @@
-from fastapi import APIRouter
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.agent.graph import run_agent
 from app.agent.state import AgentState
+from app.db.models import ChatSession, utcnow
+from app.db.session import get_db
 from app.schemas.api import ChatIn, ChatOut
 from app.tools.pricing import estimate_price
 
 router = APIRouter()
 
 
-def to_chat_out(state: AgentState) -> ChatOut:
+def to_chat_out(
+    state: AgentState,
+    session_id: UUID | None = None,
+) -> ChatOut:
     request = state["request"]
     price = estimate_price(request.service, request.city) if request.city else None
+
     return ChatOut(
         reply=state["reply"],
+        session_id=session_id,
         language=state.get("language", "en"),
         request=request,
         safety_steps=state.get("safety_steps", []),
@@ -22,7 +33,31 @@ def to_chat_out(state: AgentState) -> ChatOut:
 
 
 @router.post("/chat", response_model=ChatOut)
-async def chat(body: ChatIn) -> ChatOut:
-    # TODO (Pair 2): use body.session_id as the LangGraph thread_id for multi-turn memory.
+async def chat(
+    body: ChatIn,
+    db: Annotated[Session, Depends(get_db)],
+) -> ChatOut:
+    if body.session_id is None:
+        chat_session = ChatSession()
+        db.add(chat_session)
+        db.commit()
+        db.refresh(chat_session)
+    else:
+        existing_session = db.get(ChatSession, body.session_id)
+
+        if existing_session is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Chat session not found",
+            )
+
+        chat_session = existing_session
+        chat_session.last_seen_at = utcnow()
+        db.commit()
+
     state = await run_in_threadpool(run_agent, body.message)
-    return to_chat_out(state)
+
+    chat_session.language = state.get("language", "en")
+    db.commit()
+
+    return to_chat_out(state, chat_session.id)
