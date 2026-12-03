@@ -10,6 +10,7 @@ from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import SecretStr
 
 from app.agent.schemas import ServiceRequest
 from app.core.config import get_settings
@@ -33,8 +34,11 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
 
         model = s.groq_model_fast if kind == "fast" else s.groq_model_smart
         models.append(
-            ChatGroq(  # type: ignore[call-arg]
-                model=model, api_key=s.groq_api_key, timeout=20, max_retries=1
+            ChatGroq(
+                model_name=model,
+                api_key=SecretStr(s.groq_api_key),
+                timeout=20,
+                max_retries=1,
             )
         )
 

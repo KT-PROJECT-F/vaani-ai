@@ -119,6 +119,7 @@ def rule_based_extract(text: str) -> ServiceRequest:
         problem=text.strip()[:200],
         urgency=urgency,
         city=city,
+        area=None,
         time_window=time_window,
     )
 
