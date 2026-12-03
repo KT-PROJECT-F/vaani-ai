@@ -135,6 +135,30 @@ def test_create_address(db_session: Session) -> None:
     assert saved_address.city == "Hyderabad"
 
 
+def test_address_rejects_unsupported_city(db_session: Session) -> None:
+    user = User(
+        name="Test User",
+        phone="+919999999999",
+    )
+    db_session.add(user)
+    db_session.flush()
+
+    address = Address(
+        user_id=user.id,
+        label="home",
+        line1="10 Main Road",
+        area="Madhapur",
+        city="Chennai",
+    )
+
+    db_session.add(address)
+
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+
+    db_session.rollback()
+
+
 def test_create_rating(db_session: Session, booking: Booking) -> None:
     rating = Rating(
         booking_id=booking.id,

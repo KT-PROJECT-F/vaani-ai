@@ -17,8 +17,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.agent.schemas import SUPPORTED_CITIES
 from app.db.base import Base
+from app.schemas.cities import SUPPORTED_CITIES
 
 
 def utcnow() -> datetime:
@@ -84,8 +84,7 @@ class Booking(Base):
     urgency: Mapped[str] = mapped_column(String(20))
     city: Mapped[str] = mapped_column(String(60))
     area: Mapped[str | None] = mapped_column(String(120))
-    # pending, confirmed, rescheduled, cancelled, completed, failed
-    # See docs/business-rules.md
+    # pending, confirmed, rescheduled, cancelled, completed, failed (see docs/business-rules.md)
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
