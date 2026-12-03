@@ -1,5 +1,6 @@
 import axios from "axios";
 import type {
+  ChatRequest,
   ChatResponse,
   Provider,
   VoiceResponse,
@@ -11,9 +12,32 @@ const api = axios.create({
   timeout: 30_000,
 });
 
-export async function sendChat(message: string): Promise<ChatResponse> {
-  const { data } = await api.post<ChatResponse>("/chat", { message });
-  return data;
+export async function sendChat(
+  message: string,
+  sessionId?: string | null,
+): Promise<ChatResponse> {
+  const request: ChatRequest = { message };
+
+  if (sessionId) {
+    request.session_id = sessionId;
+  }
+
+  try {
+    const { data } = await api.post<ChatResponse>("/chat", request);
+    return data;
+  } catch (error) {
+    if (
+      sessionId &&
+      axios.isAxiosError(error) &&
+      error.response?.status === 404
+    ) {
+      // Retry once without the unknown session ID.
+      const { data } = await api.post<ChatResponse>("/chat", { message });
+      return data;
+    }
+
+    throw error;
+  }
 }
 
 export async function sendVoice(audio: Blob): Promise<VoiceResponse> {

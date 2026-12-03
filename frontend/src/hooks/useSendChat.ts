@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { sendChat } from "../api/client";
-
-// Usage: const chat = useSendChat(); chat.mutate("I need a plumber");
+import type { ChatRequest } from "../api/types";
 
 export function useSendChat() {
   return useMutation({
-    mutationFn: sendChat,
+    mutationFn: (request: ChatRequest) =>
+      sendChat(request.message, request.session_id),
   });
 }
