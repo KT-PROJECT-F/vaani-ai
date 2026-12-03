@@ -17,20 +17,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.agent.schemas import SUPPORTED_CITIES
 from app.db.base import Base
 
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
-
-
-SUPPORTED_CITIES = (
-    "Hyderabad",
-    "Vijayawada",
-    "Guntur",
-    "Visakhapatnam",
-    "Tirupati",
-)
 
 
 class Service(Base):
@@ -126,7 +118,7 @@ class Address(Base):
     __tablename__ = "addresses"
     __table_args__ = (
         CheckConstraint(
-            "city IN ('Hyderabad', 'Vijayawada', 'Guntur', 'Visakhapatnam', 'Tirupati')",
+            f"city IN ({', '.join(repr(city) for city in SUPPORTED_CITIES)})",
             name="ck_addresses_supported_city",
         ),
         CheckConstraint(

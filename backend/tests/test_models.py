@@ -1,3 +1,5 @@
+import sqlite3
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -22,7 +24,7 @@ from app.db.models import (
 
 
 @pytest.fixture
-def db_session():
+def db_session() -> Iterator[Session]:
     """Create an isolated in-memory SQLite database for each test."""
     engine = create_engine(
         "sqlite://",
@@ -31,7 +33,10 @@ def db_session():
     )
 
     @event.listens_for(engine, "connect")
-    def enable_foreign_keys(connection, _record):
+    def enable_foreign_keys(
+        connection: sqlite3.Connection,
+        _record: object,
+    ) -> None:
         cursor = connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
