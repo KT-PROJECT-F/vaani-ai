@@ -48,6 +48,18 @@ The starter code implements: `detect_language -> extract_details -> safety_check
 - STT: Groq Whisper -> faster-whisper (local)
 - TTS: Edge-TTS -> text only
 
-## Data model (starter)
+## Data model
 
-`Service`, `Provider`, `ProviderSlot`, `User`, `Booking`. More models (`Address`, `Rating`, `ManualTicket`) are added by Pair 3 with Alembic migrations.
+The database models are managed using SQLAlchemy and Alembic migrations.
+
+- `Service` — available services.
+- `Provider` — service providers and their details.
+- `ProviderSlot` — provider availability.
+- `User` — customer information.
+- `Booking` — customer bookings.
+- `ChatSession` — persistent chat sessions.
+- `Address` — saved customer addresses. Supported cities are enforced using a database check constraint.
+- `Rating` — customer ratings for bookings. Each booking can have one rating, with stars restricted to 1–5.
+- `ManualTicket` — tickets created when a conversation needs human assistance. Ticket status is restricted to `open` or `resolved`.
+
+Database schema changes are managed through Alembic migrations.
