@@ -42,4 +42,5 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
                     duration_ms,
                 )
             finally:
+                # Restore the context even if a logging handler raises.
                 request_id_context.reset(token)
