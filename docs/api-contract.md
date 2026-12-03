@@ -35,7 +35,7 @@ curl -i http://localhost:8000/health
 
 Sends a text message to the Vaani AI assistant.
 
-**Request**
+### Request
 
 ```bash
 curl -i -X POST http://localhost:8000/api/v1/chat \
@@ -43,11 +43,48 @@ curl -i -X POST http://localhost:8000/api/v1/chat \
   -d '{"message":"I need a plumber in Vijayawada"}'
 ```
 
-**Success response — HTTP 200**
+**Request fields**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| message | string | Yes | Message between 1 and 2000 characters |
+| session_id | UUID | No | Existing chat session identifier |
+
+### Chat session support
+
+The `/chat` endpoint supports persistent session identifiers.
+
+**Session behavior**
+
+1. If `session_id` is omitted, the API creates a new chat session and returns its UUID.
+2. If an existing `session_id` is supplied, the API reuses that session and updates `last_seen_at`.
+3. If a valid UUID does not match an existing session, the API returns HTTP 404.
+4. If `session_id` is not a valid UUID, the API returns HTTP 422.
+
+**Create a new session**
+
+```bash
+curl -i -X POST http://localhost:8000/api/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message":"I need a plumber in Vijayawada"}'
+```
+
+**Reuse an existing session**
+
+Replace the example UUID with the `session_id` returned by the first response.
+
+```bash
+curl -i -X POST http://localhost:8000/api/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message":"What is the estimated price?","session_id":"550e8400-e29b-41d4-a716-446655440000"}'
+```
+
+### Success response — HTTP 200
 
 ```json
 {
   "reply": "Got it. Looking for a plumber in Vijayawada (flexible).",
+  "session_id": "550e8400-e29b-41d4-a716-446655440000",
   "language": "en",
   "request": {
     "service": "plumber",
@@ -62,7 +99,9 @@ curl -i -X POST http://localhost:8000/api/v1/chat \
 }
 ```
 
-**Validation error — HTTP 422**
+The UUID above is illustrative. The API generates the actual session UUID.
+
+### Validation error — HTTP 422
 
 Request:
 
@@ -90,39 +129,31 @@ Response:
 }
 ```
 
-### Planned: Chat session support
+### Unknown session — HTTP 404
 
-The `session_id` field is present in the request schema. Multi-turn conversation support using this ID is planned and is not documented as completed functionality.
+Returned when a valid UUID does not match an existing chat session.
 
-**Planned request sketch**
+Request:
+
+```bash
+curl -i -X POST http://localhost:8000/api/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Need a plumber","session_id":"550e8400-e29b-41d4-a716-446655440000"}'
+```
+
+Response:
 
 ```json
 {
-  "message": "I need a plumber in Vijayawada",
-  "session_id": "session-123"
+  "detail": "Chat session not found"
 }
 ```
 
-**Planned response sketch**
+### Invalid session UUID — HTTP 422
 
-The response is expected to retain the existing ChatOut structure. The example below is illustrative, not a captured response.
+Returned when the supplied `session_id` is not a valid UUID.
 
-```json
-{
-  "reply": "Got it. Looking for a plumber in Vijayawada (flexible).",
-  "language": "en",
-  "request": {
-    "service": "plumber",
-    "problem": "I need a plumber in Vijayawada",
-    "urgency": "flexible",
-    "city": "Vijayawada",
-    "area": null,
-    "time_window": null
-  },
-  "safety_steps": [],
-  "price_range": [200, 600]
-}
-```
+The response follows FastAPI's standard request validation error format.
 
 ## 3. POST /api/v1/voice
 
