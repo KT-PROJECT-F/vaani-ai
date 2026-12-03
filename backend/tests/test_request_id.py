@@ -1,0 +1,123 @@
+import logging
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.agent.schemas import ServiceRequest
+from app.agent.state import AgentState
+from app.api.v1 import chat
+from app.core.logging import RequestIdFilter
+
+
+def mock_run_agent(message: str) -> AgentState:
+    return {
+        "reply": "Mock response",
+        "language": "en",
+        "request": ServiceRequest(
+            service="electrician",
+            city="Guntur",
+        ),
+        "safety_steps": [],
+    }
+
+
+def test_request_id_is_generated(client: TestClient) -> None:
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    request_id = UUID(response.headers["X-Request-ID"])
+    assert request_id.version == 4
+
+
+def test_valid_request_id_is_echoed(client: TestClient) -> None:
+    request_id = "frontend-request-123"
+
+    response = client.get("/health", headers={"X-Request-ID": request_id})
+
+    assert response.headers["X-Request-ID"] == request_id
+
+
+@pytest.mark.parametrize("request_id", ["invalid/request", "a" * 65])
+def test_invalid_request_id_is_replaced(
+    client: TestClient,
+    request_id: str,
+) -> None:
+    response = client.get("/health", headers={"X-Request-ID": request_id})
+
+    generated_id = UUID(response.headers["X-Request-ID"])
+    assert generated_id.version == 4
+    assert str(generated_id) != request_id
+
+
+def test_not_found_response_has_request_id(client: TestClient) -> None:
+    response = client.get("/not-found")
+
+    assert response.status_code == 404
+    assert response.headers["X-Request-ID"]
+
+
+def test_rate_limited_response_has_request_id(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(chat, "run_agent", mock_run_agent)
+
+    for _ in range(20):
+        response = client.post(
+            "/api/v1/chat",
+            json={"message": "Need an electrician in Guntur"},
+        )
+        assert response.status_code == 200
+
+    response = client.post(
+        "/api/v1/chat",
+        json={"message": "Need an electrician in Guntur"},
+    )
+
+    assert response.status_code == 429
+    assert UUID(response.headers["X-Request-ID"]).version == 4
+
+
+def test_request_id_is_in_access_log(
+    client: TestClient,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    request_id = "log-request-123"
+    caplog.handler.addFilter(RequestIdFilter())
+    caplog.set_level(logging.INFO, logger="app.api.middleware")
+
+    response = client.get("/health", headers={"X-Request-ID": request_id})
+
+    assert response.status_code == 200
+    request_logs = [
+        record
+        for record in caplog.records
+        if record.name == "app.api.middleware" and record.getMessage().startswith("request ")
+    ]
+    assert len(request_logs) == 1
+    assert request_logs[0].__dict__["request_id"] == request_id
+    assert "method=GET" in request_logs[0].getMessage()
+    assert "path=/health" in request_logs[0].getMessage()
+    assert "status=200" in request_logs[0].getMessage()
+    assert "duration_ms=" in request_logs[0].getMessage()
+
+
+def test_logs_outside_a_request_use_dash(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.handler.addFilter(RequestIdFilter())
+    caplog.set_level(logging.INFO)
+    logging.getLogger("request-id-test").info("outside request")
+
+    record = next(record for record in caplog.records if record.getMessage() == "outside request")
+    assert record.__dict__["request_id"] == "-"
+
+
+def test_request_id_header_is_exposed_to_cors(client: TestClient) -> None:
+    response = client.get(
+        "/health",
+        headers={"Origin": "http://localhost:5173"},
+    )
+
+    assert "X-Request-ID" in response.headers["Access-Control-Expose-Headers"]
