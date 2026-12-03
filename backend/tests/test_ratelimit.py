@@ -4,9 +4,6 @@ from fastapi.testclient import TestClient
 from app.agent.schemas import ServiceRequest
 from app.agent.state import AgentState
 from app.api.v1 import chat
-from app.main import app
-
-client = TestClient(app)
 
 
 def mock_run_agent(message: str) -> AgentState:
@@ -21,7 +18,10 @@ def mock_run_agent(message: str) -> AgentState:
     }
 
 
-def test_chat_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_chat_rate_limit(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(chat, "run_agent", mock_run_agent)
 
     for _ in range(20):
