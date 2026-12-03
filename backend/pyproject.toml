@@ -5,6 +5,7 @@ description = "Vaani AI 2.0 backend: FastAPI + LangGraph voice agent"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
+    "slowapi>=0.1.9",
     "uvicorn[standard]>=0.32",
     "python-multipart>=0.0.12",
     "pydantic>=2.9",

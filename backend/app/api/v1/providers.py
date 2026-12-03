@@ -1,17 +1,24 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
+from app.api.ratelimit import limiter
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.schemas.api import ProviderOut
 from app.tools.providers import search_providers
+
+settings = get_settings()
 
 router = APIRouter()
 
 
 @router.get("/providers", response_model=list[ProviderOut])
+@limiter.limit(settings.providers_rate_limit)
 def list_providers(
+    request: Request,
+    response: Response,
     db: Annotated[Session, Depends(get_db)],
     service: Annotated[str, Query(examples=["plumber"])],
     city: Annotated[str, Query(examples=["Vijayawada"])],
