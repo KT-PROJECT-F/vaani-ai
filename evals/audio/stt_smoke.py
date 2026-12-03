@@ -59,6 +59,7 @@ async def run_smoke_test(folder: Path) -> int:
             print(f"Provider: {result.provider}")
             print(f"Language: {result.language}")
             print(f"Transcript: {result.text}")
+            print(f"Confidence: {result.confidence}")
 
             if clip.name in labels:
                 print(f"Expected: {labels[clip.name]}")
