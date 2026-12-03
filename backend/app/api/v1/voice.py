@@ -1,4 +1,6 @@
 import base64
+import logging
+import time
 
 from fastapi import APIRouter, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
@@ -10,33 +12,71 @@ from app.voice.stt import STTUnavailableError, transcribe
 from app.voice.tts import synthesize
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB
 
 
 @router.post("/voice", response_model=VoiceOut)
 async def voice(file: UploadFile) -> VoiceOut:
+    total_start = time.perf_counter()
+
     audio = await file.read()
     if not audio:
         raise HTTPException(status_code=400, detail="Empty audio file")
     if len(audio) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="Audio file too large")
 
+    stt_start = time.perf_counter()
     try:
         transcript = await transcribe(audio, file.filename or "audio.webm")
     except STTUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    stt_ms = round((time.perf_counter() - stt_start) * 1000, 2)
 
     if not transcript.text:
         raise HTTPException(status_code=422, detail="Could not hear anything. Try again.")
 
+    agent_start = time.perf_counter()
     state = await run_in_threadpool(run_agent, transcript.text)
     out = to_chat_out(state)
+    agent_ms = round((time.perf_counter() - agent_start) * 1000, 2)
+
+    tts_start = time.perf_counter()
     audio_reply = await synthesize(out.reply, out.language)
+    tts_ms = round((time.perf_counter() - tts_start) * 1000, 2)
+
+    reply_audio_base64 = base64.b64encode(audio_reply).decode() if audio_reply else None
+
+    total_ms = round((time.perf_counter() - total_start) * 1000, 2)
+
+    timings_ms = {
+        "stt": stt_ms,
+        "agent": agent_ms,
+        "tts": tts_ms,
+        "total": total_ms,
+    }
+
+    logger.info(
+        "Voice latency: stt_provider=%s stt_ms=%.2f agent_ms=%.2f tts_ms=%.2f total_ms=%.2f",
+        transcript.provider,
+        stt_ms,
+        agent_ms,
+        tts_ms,
+        total_ms,
+        extra={
+            "stt_provider": transcript.provider,
+            "stt_ms": stt_ms,
+            "agent_ms": agent_ms,
+            "tts_ms": tts_ms,
+            "total_ms": total_ms,
+        },
+    )
 
     return VoiceOut(
         **out.model_dump(),
         transcript=transcript.text,
         stt_provider=transcript.provider,
-        reply_audio_base64=base64.b64encode(audio_reply).decode() if audio_reply else None,
+        reply_audio_base64=reply_audio_base64,
+        timings_ms=timings_ms,
     )
