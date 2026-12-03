@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     # Telegram
     telegram_bot_token: str = ""
 
+    # Rate limiting
+    chat_rate_limit: str = "20/minute"
+    voice_rate_limit: str = "10/minute"
+    providers_rate_limit: str = "60/minute"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
