@@ -14,7 +14,10 @@ def test_health() -> None:
     assert r.json()["status"] == "ok"
 
 
-def test_chat(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_chat(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def fake_run_agent(message: str) -> AgentState:
         return {
             "message": message,
