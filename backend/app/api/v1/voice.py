@@ -82,6 +82,8 @@ async def voice(request: Request, response: Response, file: UploadFile) -> Voice
         **out.model_dump(),
         transcript=transcript.text,
         stt_provider=transcript.provider,
+        stt_confidence=transcript.confidence,
+        stt_language=transcript.language,
         reply_audio_base64=reply_audio_base64,
         timings_ms=timings_ms,
     )

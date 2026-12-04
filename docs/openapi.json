@@ -593,6 +593,30 @@
             "type": "string",
             "title": "Stt Provider"
           },
+          "stt_confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stt Confidence"
+          },
+          "stt_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stt Language"
+          },
           "reply_audio_base64": {
             "anyOf": [
               {
@@ -603,6 +627,20 @@
               }
             ],
             "title": "Reply Audio Base64"
+          },
+          "timings_ms": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timings Ms"
           }
         },
         "type": "object",
