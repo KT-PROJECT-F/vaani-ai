@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler as slowapi_rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from app.api.middleware import RequestIdMiddleware
 from app.api.ratelimit import limiter
 from app.api.v1.router import api_router
 from app.channels.telegram import router as telegram_router
@@ -45,8 +46,10 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
 
+app.add_middleware(RequestIdMiddleware)
 app.include_router(api_router, prefix="/api/v1")
 app.include_router(telegram_router)
 

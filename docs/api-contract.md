@@ -12,6 +12,14 @@ Export the specification after API changes:
 curl http://localhost:8000/openapi.json -o docs/openapi.json
 ```
 
+## Request IDs
+
+Every response includes an `X-Request-ID` header. Clients may send an `X-Request-ID`
+containing 1–64 letters, digits, or hyphens; valid values are echoed in the response.
+If the header is missing or invalid, the API generates a UUID4. Request IDs are included
+in application and access log lines. Browsers can read the response header because it is
+exposed through CORS.
+
 ## 1. GET /health
 
 Checks whether the backend is running.
