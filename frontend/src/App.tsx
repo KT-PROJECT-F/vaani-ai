@@ -2,10 +2,12 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChatList } from "./components/ChatList";
+import { ErrorAlert } from "./components/ErrorAlert";
 import type {
   ChatMessageData,
   NewChatMessage,
 } from "./components/ChatMessage";
+import { getErrorMessage } from "./api/errors";
 import { useRecorder } from "./hooks/useRecorder";
 import { useSendChat } from "./hooks/useSendChat";
 import { useSendVoice } from "./hooks/useSendVoice";
@@ -73,9 +75,7 @@ export default function App() {
       await task(currentRequestId);
     } catch (e) {
       if (requestId.current === currentRequestId) {
-        setError(
-          e instanceof Error ? e.message : "Something went wrong",
-        );
+        setError(getErrorMessage(e));
       }
     } finally {
       if (requestId.current === currentRequestId) {
@@ -208,12 +208,12 @@ export default function App() {
 
       <footer className="shrink-0 border-t border-slate-200 bg-white py-3">
         {error && (
-          <p
-            role="alert"
-            className="mb-3 rounded-xl bg-red-50 p-3 text-red-700"
-          >
-            {error}
-          </p>
+          <div className="mb-3">
+            <ErrorAlert
+              message={error}
+              onDismiss={() => setError(null)}
+            />
+          </div>
         )}
 
         <form
