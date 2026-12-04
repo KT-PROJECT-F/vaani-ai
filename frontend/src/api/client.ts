@@ -13,26 +13,21 @@ const api = axios.create({
 });
 
 export async function sendChat(
-  message: string,
-  sessionId?: string | null,
+  request: ChatRequest,
 ): Promise<ChatResponse> {
-  const request: ChatRequest = { message };
-
-  if (sessionId) {
-    request.session_id = sessionId;
-  }
-
   try {
     const { data } = await api.post<ChatResponse>("/chat", request);
     return data;
   } catch (error) {
     if (
-      sessionId &&
+      request.session_id &&
       axios.isAxiosError(error) &&
       error.response?.status === 404
     ) {
       // Retry once without the unknown session ID.
-      const { data } = await api.post<ChatResponse>("/chat", { message });
+      const { data } = await api.post<ChatResponse>("/chat", {
+        message: request.message,
+      });
       return data;
     }
 
