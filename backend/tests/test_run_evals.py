@@ -136,6 +136,46 @@ def test_detects_wrapped_rate_limit_error() -> None:
         assert run_evals.is_rate_limit_error(wrapped) is True
 
 
+def test_detects_daily_token_quota_error() -> None:
+    error = RuntimeError("Rate limit reached: tokens per day (TPD) limit exceeded")
+    assert run_evals.is_daily_quota_error(error) is True
+
+
+def test_daily_quota_error_stops_evaluation_without_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_dataset(tmp_path, monkeypatch, count=2)
+
+    fallback_calls = []
+
+    def quota_exhausted_extractor(text: str) -> SimpleNamespace:
+        raise RuntimeError("Rate limit reached on tokens per day (TPD)")
+
+    def fake_fallback(text: str) -> SimpleNamespace:
+        fallback_calls.append(text)
+        return make_result()
+
+    monkeypatch.setattr(
+        run_evals,
+        "make_structured_extractor",
+        lambda: quota_exhausted_extractor,
+    )
+    monkeypatch.setattr(
+        run_evals,
+        "rule_based_extract",
+        fake_fallback,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["run_evals.py", "--delay", "0"],
+    )
+
+    assert run_evals.main() == 2
+    assert fallback_calls == []
+
+
 def test_does_not_detect_unrelated_error() -> None:
     error = RuntimeError("Invalid JSON response")
     assert run_evals.is_rate_limit_error(error) is False

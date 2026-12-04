@@ -7,14 +7,16 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.db.base import Base
-from app.db.session import get_db
-from app.main import app
-
-# Tests never call real LLMs or speech APIs.
+# Configure test environment BEFORE importing the application.
+# Tests must not require real LLM, speech, or Redis services.
 os.environ["GROQ_API_KEY"] = ""
 os.environ["GOOGLE_API_KEY"] = ""
 os.environ["ENABLE_LOCAL_FALLBACKS"] = "false"
+os.environ["REDIS_URL"] = "memory://"
+
+from app.db.base import Base
+from app.db.session import get_db
+from app.main import app
 
 
 @pytest.fixture(autouse=True)

@@ -5,7 +5,8 @@ Run from the backend folder:
     [--max-fallback-ratio 0.2]
 
 Uses the configured LLM extractor when available, otherwise rule-based extraction.
-Rate-limit errors are retried before falling back to rule-based extraction.
+Temporary rate-limit errors are retried before falling back to rule-based extraction.
+Daily token quota exhaustion stops the evaluation immediately.
 """
 
 import argparse
@@ -25,6 +26,31 @@ from app.llm.router import make_structured_extractor
 DATASET = Path(__file__).resolve().parent / "dataset.jsonl"
 FIELDS = ["service", "urgency", "city", "area", "time_window"]
 MAX_RETRIES = 3
+
+
+class DailyQuotaExceededError(RuntimeError):
+    """Raised when the LLM provider's daily token quota is exhausted."""
+
+
+def is_daily_quota_error(exc: Exception) -> bool:
+    """Check an exception and its causes for daily token quota exhaustion."""
+    current: BaseException | None = exc
+    seen: set[int] = set()
+
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        message = str(current).casefold()
+
+        if (
+            "tokens per day" in message
+            or "daily token quota" in message
+            or "daily token limit" in message
+        ):
+            return True
+
+        current = current.__cause__ or current.__context__
+
+    return False
 
 
 def is_rate_limit_error(exc: Exception) -> bool:
@@ -60,7 +86,7 @@ def extract_with_retries(
     case_id: str,
     sleep: Callable[[float], None] | None = None,
 ) -> tuple[ServiceRequest | None, int, bool]:
-    """Retry rate-limit errors, then report failure for rule-based fallback."""
+    """Retry temporary rate limits, then report failure for fallback."""
     sleep = sleep or time.sleep
     retries = 0
 
@@ -68,16 +94,16 @@ def extract_with_retries(
         try:
             return extract(text), retries, False
         except Exception as exc:  # noqa: BLE001
+            if is_daily_quota_error(exc):
+                raise DailyQuotaExceededError(f"Daily LLM token quota exhausted: {exc}") from exc
+
             if not is_rate_limit_error(exc) or retries >= MAX_RETRIES:
                 print(f"WARNING {case_id}: LLM extraction failed ({exc})")
                 return None, retries, True
 
             retries += 1
             wait = 2 ** (retries - 1)
-            print(
-                f"RETRY {case_id}: rate limit; "
-                f"attempt {retries}/{MAX_RETRIES}, waiting {wait}s"
-            )
+            print(f"RETRY {case_id}: rate limit; attempt {retries}/{MAX_RETRIES}, waiting {wait}s")
             sleep(wait)
 
 
@@ -97,11 +123,7 @@ def main() -> int:
     mode = "llm" if extractor else "rule-based"
     extract = extractor or rule_based_extract
 
-    cases = [
-        json.loads(line)
-        for line in DATASET.read_text(encoding="utf-8").splitlines()
-        if line
-    ]
+    cases = [json.loads(line) for line in DATASET.read_text(encoding="utf-8").splitlines() if line]
 
     correct: dict[str, int] = defaultdict(int)
     by_language: dict[str, list[int]] = defaultdict(lambda: [0, 0])
@@ -112,9 +134,13 @@ def main() -> int:
 
     for index, case in enumerate(cases):
         if mode == "llm":
-            result, retries, failed = extract_with_retries(
-                extract, case["text"], case["id"]
-            )
+            try:
+                result, retries, failed = extract_with_retries(extract, case["text"], case["id"])
+            except DailyQuotaExceededError as exc:
+                print(f"\nEVALUATION BLOCKED: {exc}")
+                print("No accuracy or fallback result is reported.")
+                return 2
+
             total_retries += retries
             retried_cases += retries > 0
 
@@ -132,9 +158,7 @@ def main() -> int:
             actual = getattr(result, field)
 
             if field == "area":
-                ok = (actual or "").strip().casefold() == (
-                    expected or ""
-                ).strip().casefold()
+                ok = (actual or "").strip().casefold() == (expected or "").strip().casefold()
             else:
                 ok = actual == expected
 
@@ -143,9 +167,7 @@ def main() -> int:
             by_language[case["language"]][1] += 1
 
             if not ok:
-                failures.append(
-                    f"{case['id']}: {field} expected={expected!r} got={actual!r}"
-                )
+                failures.append(f"{case['id']}: {field} expected={expected!r} got={actual!r}")
 
         if mode == "llm" and index < len(cases) - 1 and args.delay:
             time.sleep(args.delay)
