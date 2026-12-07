@@ -35,10 +35,10 @@ def fake_model(answer: str = "te") -> Mock:
 def test_llm_detect_language_valid_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     model = fake_model("te")
     monkeypatch.setattr(
-    language_module,
-    "get_chat_models",
-    lambda kind, timeout=None: [model],
-)
+        language_module,
+        "get_chat_models",
+        lambda kind, timeout=None: [model],
+    )
 
     assert llm_detect_language("Naku plumber kavali") == "te"
     model.invoke.assert_called_once()
@@ -66,7 +66,7 @@ def test_llm_detect_language_exception(
 def test_llm_detect_language_no_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(language_module, "get_chat_models",lambda kind, timeout=None: [])
+    monkeypatch.setattr(language_module, "get_chat_models", lambda kind, timeout=None: [])
 
     assert llm_detect_language("Naku plumber kavali") is None
 
@@ -85,6 +85,7 @@ def test_node_falls_back_to_rules(monkeypatch: pytest.MonkeyPatch) -> None:
     result = detect_language_node({"message": "Ghar mein paani nahi aa raha"})
 
     assert result["language"] == "hi"
+
 
 @pytest.mark.parametrize(
     ("text", "expected"),

@@ -1,4 +1,3 @@
-
 """Detect the language of a message."""
 
 import logging
