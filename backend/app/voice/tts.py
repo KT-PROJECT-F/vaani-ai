@@ -1,6 +1,10 @@
-"""Text to speech with Edge-TTS (free). Returns MP3 bytes, or None if TTS fails."""
+"""Text to speech with Edge-TTS (free). Returns MP3 bytes, or None if TTS fails.
+
+TODO (Pair 1): Track audio caching for repeated phrases separately.
+"""
 
 import logging
+import unicodedata
 
 from app.core.config import get_settings
 
@@ -17,7 +21,7 @@ def voice_for(language: str, text: str = "") -> str:
         return s.tts_voice_hi
 
     if language == "mixed":
-        letters = [char for char in text if char.isalpha()]
+        letters = [char for char in text if unicodedata.category(char)[0] in {"L", "M"}]
         total = len(letters)
 
         if total:
