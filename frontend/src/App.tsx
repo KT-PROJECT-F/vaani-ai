@@ -38,7 +38,29 @@ export default function App() {
   const messageId = useRef(0);
   const chatMutation = useSendChat();
   const voiceMutation = useSendVoice();
-  const recorder = useRecorder();
+  const recorder = useRecorder((audio) => {
+    void run(async (currentRequestId) => {
+      const response = await voiceMutation.mutateAsync(audio);
+
+      if (requestId.current !== currentRequestId) return;
+
+      addMessage({
+        role: "user",
+        text: response.transcript,
+      });
+
+      addMessage({
+        role: "assistant",
+        result: response,
+      });
+
+      if (response.reply_audio_base64) {
+        new Audio(
+          `data:audio/mpeg;base64,${response.reply_audio_base64}`,
+        ).play();
+      }
+    });
+  });
 
   const hasContent =
     text.length > 0 || messages.length > 0 || error !== null;
@@ -115,29 +137,7 @@ export default function App() {
       return;
     }
 
-    const audio = await recorder.stop();
-
-    void run(async (currentRequestId) => {
-      const response = await voiceMutation.mutateAsync(audio);
-
-      if (requestId.current !== currentRequestId) return;
-
-      addMessage({
-        role: "user",
-        text: response.transcript,
-      });
-
-      addMessage({
-        role: "assistant",
-        result: response,
-      });
-
-      if (response.reply_audio_base64) {
-        new Audio(
-          `data:audio/mpeg;base64,${response.reply_audio_base64}`,
-        ).play();
-      }
-    });
+    await recorder.stop();
   }
 
   return (
@@ -238,6 +238,16 @@ export default function App() {
           >
             {recorder.recording ? "Stop" : "Speak"}
           </Button>
+          {recorder.recording && (
+            <span
+              className="min-w-[3rem] text-sm font-medium tabular-nums text-slate-700"
+              role="timer"
+              aria-live="off"
+            >
+              {Math.floor(recorder.seconds / 60)}:
+              {String(recorder.seconds % 60).padStart(2, "0")}
+            </span>
+          )}
           <Input
             value={text}
             onChange={(e) => setText(e.target.value)}
