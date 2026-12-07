@@ -156,12 +156,11 @@ export default function App() {
           "No microphone found. Connect a microphone and try again.",
         );
       } else if (
-        error instanceof Error &&
-        error.message === "RECORDING_NOT_SUPPORTED"
+        errorName === "NotSupportedError"
       ) {
         setError("Recording is not supported in this browser.");
       } else {
-        setError("Unable to start recording. Please try again.");
+        setError("Unable to record audio. Try again.");
       }
     }
   }

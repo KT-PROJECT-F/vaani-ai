@@ -28,7 +28,7 @@ export function useRecorder(onStop?: (audio: Blob) => void) {
         typeof MediaRecorder === "undefined" ||
         !navigator.mediaDevices?.getUserMedia
       ) {
-        throw new Error("RECORDING_NOT_SUPPORTED");
+        throw new DOMException("Recording is not supported in this browser.", "NotSupportedError");
       }
 
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
