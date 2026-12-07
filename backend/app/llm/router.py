@@ -23,7 +23,10 @@ def load_prompt(name: str) -> str:
     return (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")
 
 
-def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
+def get_chat_models(
+    kind: str = "fast",
+    timeout: float | None = None,
+) -> list[BaseChatModel]:
     """Return configured chat models in fallback order. kind: "fast" or "smart"."""
     s = get_settings()
     models: list[BaseChatModel] = []
@@ -33,20 +36,35 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
 
         model = s.groq_model_fast if kind == "fast" else s.groq_model_smart
         models.append(
-            ChatGroq(  # type: ignore[call-arg]
-                model=model, api_key=s.groq_api_key, timeout=20, max_retries=1
+            ChatGroq(
+                model=model,
+                api_key=s.groq_api_key,
+                timeout=timeout if timeout is not None else 20,
+                max_retries=0 if timeout is not None else 1,
             )
         )
-
     if s.google_api_key:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        models.append(ChatGoogleGenerativeAI(model=s.gemini_model, google_api_key=s.google_api_key))
+        models.append(
+            ChatGoogleGenerativeAI(
+                model=s.gemini_model,
+                google_api_key=s.google_api_key,
+                request_timeout=timeout,
+                retries=0 if timeout is not None else 6,
+            )
+        )
 
     if s.enable_local_fallbacks:
         from langchain_ollama import ChatOllama
 
-        models.append(ChatOllama(model=s.ollama_model, base_url=s.ollama_base_url))
+        models.append(
+            ChatOllama(
+                model=s.ollama_model,
+                base_url=s.ollama_base_url,
+                sync_client_kwargs={"timeout": timeout} if timeout is not None else {},
+            )
+        )
 
     return models
 

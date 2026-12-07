@@ -1,8 +1,8 @@
+
 """Detect the language of a message."""
 
 import logging
 import re
-from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from typing import cast
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -28,6 +28,7 @@ ROMANIZED_HINDI = {
     "hai",
     "chahiye",
 }
+
 ROMANIZED_TELUGU = {
     "kavali",
     "ledu",
@@ -61,6 +62,16 @@ Important rules:
    an Indian city or service.
 6. Do not classify a message as mixed merely because it contains
    an English loanword.
+7. English service names, technical terms, location names,
+   and isolated English words inside Telugu or Hindi grammar
+   do not make a message mixed.
+8. If the sentence structure and grammar are Telugu, classify it
+   as te even when it contains English phrases such as
+   "full house cleaning", "pest control service", or "afternoon slot".
+9. If the sentence structure and grammar are Hindi, classify it
+   as hi even when it contains English service terms.
+10. Use mixed when there is a meaningful switch in sentence
+    structure or a complete clause in another language.
 
 Examples:
 - "Naku plumber kavali" -> te
@@ -69,24 +80,30 @@ Examples:
 - "Please send a plumber to my house" -> en
 - "Maa intlo AC pani cheyyatledu" -> te
 - "Meri washing machine kharab hai" -> hi
+- "Hyderabad lo kitchen lo cockroaches ekkuva unnayi, pest control service today kavali" -> te
+- "Naku plumber kavali, please send someone today" -> mixed
 
 Return only the label. Do not explain your answer.
 """
 
-LLM_TIMEOUT_SECONDS = 10
+LANGUAGE_PROVIDER_TIMEOUT_SECONDS = 3.0
 
 
 def detect_language(text: str) -> Language:
     """Detect language using script and romanized keyword heuristics."""
     if TELUGU_SCRIPT.search(text):
         return "te"
+
     if DEVANAGARI_SCRIPT.search(text):
         return "hi"
 
     words = set(re.findall(r"[a-z]+", text.lower()))
 
-    if len(words & ROMANIZED_HINDI) >= 2 or len(words & ROMANIZED_TELUGU) >= 1:
-        return "mixed"
+    if len(words & ROMANIZED_HINDI) >= 2:
+        return "hi"
+
+    if len(words & ROMANIZED_TELUGU) >= 1:
+        return "te"
 
     return "en"
 
@@ -97,40 +114,41 @@ def llm_detect_language(text: str) -> Language | None:
     Return None when models are unavailable or detection fails.
     """
     try:
-        models = get_chat_models("fast")
-        if not models:
-            return None
-
-        messages = [
-            SystemMessage(content=LANGUAGE_PROMPT),
-            HumanMessage(content=text),
-        ]
-
-        for model in models:
-            executor = ThreadPoolExecutor(max_workers=1)
-            future = executor.submit(model.invoke, messages)
-
-            try:
-                response = future.result(timeout=LLM_TIMEOUT_SECONDS)
-                answer = response.content
-
-                if isinstance(answer, str):
-                    answer = answer.strip().lower()
-                    if answer in {"en", "te", "hi", "mixed"}:
-                        return cast(Language, answer)
-
-            except TimeoutError:
-                logger.warning("Language detection timed out")
-            except Exception:
-                logger.exception("LLM language detection failed")
-            finally:
-                executor.shutdown(wait=False, cancel_futures=True)
-
-        return None
-
+        models = get_chat_models(
+            "fast",
+            timeout=LANGUAGE_PROVIDER_TIMEOUT_SECONDS,
+        )
     except Exception:
         logger.exception("Could not initialize language detection models")
         return None
+
+    if not models:
+        return None
+
+    messages = [
+        SystemMessage(content=LANGUAGE_PROMPT),
+        HumanMessage(content=text),
+    ]
+
+    for model in models:
+        try:
+            response = model.invoke(messages)
+            answer = response.content
+
+            if isinstance(answer, str):
+                answer = answer.strip().lower().strip("\"'`")
+                answer = answer.rstrip(".").strip()
+
+                if answer in {"en", "te", "hi", "mixed"}:
+                    return cast(Language, answer)
+
+        except Exception:
+            logger.exception(
+                "LLM language detection failed with %s",
+                type(model).__name__,
+            )
+
+    return None
 
 
 def detect_language_node(state: AgentState) -> AgentState:

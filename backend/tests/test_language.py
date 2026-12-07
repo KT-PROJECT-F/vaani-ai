@@ -1,4 +1,3 @@
-import time
 from unittest.mock import Mock
 
 import pytest
@@ -18,8 +17,9 @@ from app.agent.nodes.language import (
         ("My sink is leaking", "en"),
         ("మా ఇంట్లో కరెంట్ పోయింది", "te"),
         ("मेरे घर की बिजली चली गई", "hi"),
-        ("Ghar mein paani nahi aa raha", "mixed"),
-        ("Plumber ventane kavali", "mixed"),
+        ("Ghar mein paani nahi aa raha", "hi"),
+        ("Naku plumber kavali", "te"),
+        ("Plumber ventane kavali", "te"),
     ],
 )
 def test_detect_language(text: str, expected: str) -> None:
@@ -34,7 +34,11 @@ def fake_model(answer: str = "te") -> Mock:
 
 def test_llm_detect_language_valid_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     model = fake_model("te")
-    monkeypatch.setattr(language_module, "get_chat_models", lambda kind: [model])
+    monkeypatch.setattr(
+    language_module,
+    "get_chat_models",
+    lambda kind, timeout=None: [model],
+)
 
     assert llm_detect_language("Naku plumber kavali") == "te"
     model.invoke.assert_called_once()
@@ -62,7 +66,7 @@ def test_llm_detect_language_exception(
 def test_llm_detect_language_no_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(language_module, "get_chat_models", lambda kind: [])
+    monkeypatch.setattr(language_module, "get_chat_models",lambda kind, timeout=None: [])
 
     assert llm_detect_language("Naku plumber kavali") is None
 
@@ -80,8 +84,7 @@ def test_node_falls_back_to_rules(monkeypatch: pytest.MonkeyPatch) -> None:
 
     result = detect_language_node({"message": "Ghar mein paani nahi aa raha"})
 
-    assert result["language"] == "mixed"
-
+    assert result["language"] == "hi"
 
 @pytest.mark.parametrize(
     ("text", "expected"),
@@ -108,9 +111,12 @@ def test_llm_detect_language_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     model = Mock()
-    model.invoke.side_effect = lambda messages: time.sleep(0.2)
+    model.invoke.side_effect = TimeoutError("Request timed out")
 
-    monkeypatch.setattr(language_module, "get_chat_models", lambda kind: [model])
-    monkeypatch.setattr(language_module, "LLM_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(
+        language_module,
+        "get_chat_models",
+        lambda kind, timeout=None: [model],
+    )
 
     assert llm_detect_language("Naku plumber kavali") is None
