@@ -39,47 +39,37 @@ ROMANIZED_TELUGU = {
 }
 
 LANGUAGE_PROMPT = """
-Identify the language of the user's entire message.
+Classify the user's message using the project's language-label convention.
 
 Return exactly one label:
-- en: English-dominant message.
-- te: Telugu-dominant message, including Telugu written in Latin script.
-- hi: Hindi-dominant message, including Hindi written in Latin script.
-- mixed: Genuine code-switching between two or more languages.
+- en: English message.
+- te: Telugu written in Telugu script.
+- hi: Hindi written in Devanagari script.
+- mixed: Romanized Telugu, Romanized Hindi, or meaningful code-switching
+  between English and another language.
 
-Important rules:
-1. Identify the language from sentence structure and grammar,
-   not merely from service names or borrowed English words.
-2. A Telugu sentence containing words like plumber, carpenter,
-   washing machine, or water tanker is still te if its grammar
-   and overall language are Telugu.
-3. A Hindi sentence containing English service terms is still hi
-   if its grammar and overall language are Hindi.
-4. Use mixed when meaningful phrases or clauses from different
-   languages are combined, rather than just isolated borrowed terms.
-5. Do not classify a message as Telugu merely because it mentions
-   an Indian city or service.
-6. Do not classify a message as mixed merely because it contains
-   an English loanword.
-7. English service names, technical terms, location names,
-   and isolated English words inside Telugu or Hindi grammar
-   do not make a message mixed.
-8. If the sentence structure and grammar are Telugu, classify it
-   as te even when it contains English phrases such as
-   "full house cleaning", "pest control service", or "afternoon slot".
-9. If the sentence structure and grammar are Hindi, classify it
-   as hi even when it contains English service terms.
-10. Use mixed when there is a meaningful switch in sentence
-    structure or a complete clause in another language.
+Rules:
+1. Telugu written in Telugu script is te.
+2. Hindi written in Devanagari script is hi.
+3. Telugu written using Latin characters is mixed, even when the
+   sentence is entirely Telugu in grammar.
+4. Hindi written using Latin characters is mixed, even when the
+   sentence is entirely Hindi in grammar.
+5. A message combining meaningful English and Telugu/Hindi phrases
+   is mixed.
+6. English service names, technical terms, borrowed words, and
+   location names do not change a native-script Telugu or Hindi
+   message into mixed.
+7. English-only messages are en.
 
 Examples:
-- "Naku plumber kavali" -> te
-- "Ghar mein paani nahi aa raha" -> hi
-- "Naku plumber kavali, please send someone today" -> mixed
+- "Naku plumber kavali" -> mixed
+- "Ghar mein paani nahi aa raha" -> mixed
+- "Tirupati mein mere ghar ka lakdi ka darwaza toot gaya hai" -> mixed
+- "Maa intlo AC pani cheyyatledu" -> mixed
+- "మా ఇంట్లో AC పనిచేయడం లేదు" -> te
+- "हैदराबाद में मेरी washing machine खराब है" -> hi
 - "Please send a plumber to my house" -> en
-- "Maa intlo AC pani cheyyatledu" -> te
-- "Meri washing machine kharab hai" -> hi
-- "Hyderabad lo kitchen lo cockroaches ekkuva unnayi, pest control service today kavali" -> te
 - "Naku plumber kavali, please send someone today" -> mixed
 
 Return only the label. Do not explain your answer.
