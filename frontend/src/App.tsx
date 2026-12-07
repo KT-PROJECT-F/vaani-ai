@@ -30,6 +30,7 @@ const EXAMPLES = [
 export default function App() {
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<ChatMessageData[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,6 +82,7 @@ export default function App() {
     setMessages([]);
     setError(null);
     setLoading(false);
+    setSessionId(null);
   }
 
   async function run(
@@ -117,9 +119,10 @@ export default function App() {
     setText("");
 
     void run(async (currentRequestId) => {
-      const response = await chatMutation.mutateAsync(trimmedMessage);
+      const response = await chatMutation.mutateAsync({message: trimmedMessage, session_id: sessionId});
 
       if (requestId.current !== currentRequestId) return;
+      setSessionId(response.session_id);
 
       addMessage({
         role: "assistant",

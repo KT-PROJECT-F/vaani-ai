@@ -176,7 +176,47 @@ curl -i -X POST http://localhost:8000/api/v1/voice \
 
 **Success response — HTTP 200**
 
-Not captured. Requires a valid speech recording and an available speech-to-text provider.
+Example response:
+
+```json
+{
+  "reply": "Got it. Looking for a plumber in Vijayawada (flexible).",
+  "session_id": null,
+  "language": "en",
+  "request": {
+    "service": "plumber",
+    "problem": "I need a plumber in Vijayawada",
+    "urgency": "flexible",
+    "city": "Vijayawada",
+    "area": null,
+    "time_window": null
+  },
+  "safety_steps": [],
+  "price_range": [200, 600],
+  "transcript": "I need a plumber in Vijayawada",
+  "stt_provider": "groq-whisper",
+  "stt_confidence": 0.92,
+  "stt_language": "english",
+  "reply_audio_base64": null,
+  "timings_ms": {
+    "stt": 350.0,
+    "agent": 500.0,
+    "tts": 200.0,
+    "total": 1050.0
+  }
+}
+```
+
+The values above are illustrative.
+
+**STT response fields**
+
+| Field | Type | Description |
+|---|---|---|
+| stt_confidence | number or null | STT confidence score between 0 and 1. Null when unavailable. |
+| stt_language | string or null | Language detected by the STT provider. Null when unavailable. |
+
+The `stt_language` field represents the language detected by the speech-to-text provider and may differ from the agent's `language` field.
 
 **Empty audio error — HTTP 400**
 
