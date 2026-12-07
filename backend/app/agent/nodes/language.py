@@ -99,10 +99,10 @@ def detect_language(text: str) -> Language:
     words = set(re.findall(r"[a-z]+", text.lower()))
 
     if len(words & ROMANIZED_HINDI) >= 2:
-        return "hi"
+        return "mixed"
 
     if len(words & ROMANIZED_TELUGU) >= 1:
-        return "te"
+        return "mixed"
 
     return "en"
 
@@ -113,10 +113,7 @@ def llm_detect_language(text: str) -> Language | None:
     Return None when models are unavailable or detection fails.
     """
     try:
-        models = get_chat_models(
-            "fast",
-            timeout=LANGUAGE_PROVIDER_TIMEOUT_SECONDS,
-        )
+        models = get_chat_models("fast")
     except Exception:
         logger.exception("Could not initialize language detection models")
         return None

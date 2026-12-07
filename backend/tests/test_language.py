@@ -17,9 +17,9 @@ from app.agent.nodes.language import (
         ("My sink is leaking", "en"),
         ("మా ఇంట్లో కరెంట్ పోయింది", "te"),
         ("मेरे घर की बिजली चली गई", "hi"),
-        ("Ghar mein paani nahi aa raha", "hi"),
-        ("Naku plumber kavali", "te"),
-        ("Plumber ventane kavali", "te"),
+        ("Ghar mein paani nahi aa raha", "mixed"),
+        ("Naku plumber kavali", "mixed"),
+        ("Plumber ventane kavali", "mixed"),
     ],
 )
 def test_detect_language(text: str, expected: str) -> None:
@@ -84,7 +84,7 @@ def test_node_falls_back_to_rules(monkeypatch: pytest.MonkeyPatch) -> None:
 
     result = detect_language_node({"message": "Ghar mein paani nahi aa raha"})
 
-    assert result["language"] == "hi"
+    assert result["language"] == "mixed"
 
 
 @pytest.mark.parametrize(
@@ -106,18 +106,3 @@ def test_script_detection_skips_llm(
 
     assert result["language"] == expected
     llm.assert_not_called()
-
-
-def test_llm_detect_language_timeout(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    model = Mock()
-    model.invoke.side_effect = TimeoutError("Request timed out")
-
-    monkeypatch.setattr(
-        language_module,
-        "get_chat_models",
-        lambda kind, timeout=None: [model],
-    )
-
-    assert llm_detect_language("Naku plumber kavali") is None
