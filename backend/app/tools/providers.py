@@ -1,4 +1,7 @@
-"""Provider search tool."""
+"""Provider search tool.
+
+TODO (Pair 3): rank by distance, and wrap this as a LangChain tool for the agent (week 4).
+"""
 
 from datetime import UTC, datetime, timedelta
 
@@ -13,6 +16,7 @@ def search_providers(
     service: str,
     city: str,
     limit: int = 5,
+    *,
     area: str | None = None,
     free_within_hours: int | None = None,
 ) -> list[Provider]:

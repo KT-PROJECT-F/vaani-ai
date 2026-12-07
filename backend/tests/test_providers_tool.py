@@ -210,3 +210,20 @@ def test_no_providers_returned_when_no_slots_match(
         )
 
         assert providers == []
+
+
+def test_old_call_without_new_arguments_is_unchanged(
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    with db_session_factory() as db:
+        add_service(db)
+
+        create_provider(db, 1, "Mid", "Governorpet", 4.0)
+        create_provider(db, 2, "Best", "Benz Circle", 5.0)
+        create_provider(db, 3, "Low", "Benz Circle", 3.0)
+
+        db.commit()
+
+        providers = search_providers(db, "plumber", "Vijayawada")
+
+        assert [provider.id for provider in providers] == [2, 1, 3]
