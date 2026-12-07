@@ -37,11 +37,46 @@ def test_llm_detect_language_valid_answer(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(
         language_module,
         "get_chat_models",
-        lambda kind, timeout=None: [model],
+        lambda kind: [model],
     )
 
     assert llm_detect_language("Naku plumber kavali") == "te"
     model.invoke.assert_called_once()
+
+
+def test_llm_detect_language_gemini_list_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = Mock()
+    model.invoke.return_value = Mock(content=[{"type": "text", "text": "en"}])
+    monkeypatch.setattr(language_module, "get_chat_models", lambda kind: [model])
+
+    assert llm_detect_language("Please send a plumber") == "en"
+
+
+def test_llm_detect_language_gemini_mixed_content_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = Mock()
+    model.invoke.return_value = Mock(
+        content=[
+            {"type": "image", "image": "ignored"},
+            {"type": "text", "text": "mixed"},
+        ]
+    )
+    monkeypatch.setattr(language_module, "get_chat_models", lambda kind: [model])
+
+    assert llm_detect_language("Naku plumber kavali") == "mixed"
+
+
+def test_llm_detect_language_gemini_invalid_list_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = Mock()
+    model.invoke.return_value = Mock(content=[{"type": "text", "text": "Hindi"}])
+    monkeypatch.setattr(language_module, "get_chat_models", lambda kind: [model])
+
+    assert llm_detect_language("Naku plumber kavali") is None
 
 
 def test_llm_detect_language_garbage_answer(
@@ -66,7 +101,7 @@ def test_llm_detect_language_exception(
 def test_llm_detect_language_no_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(language_module, "get_chat_models", lambda kind, timeout=None: [])
+    monkeypatch.setattr(language_module, "get_chat_models", lambda kind: [])
 
     assert llm_detect_language("Naku plumber kavali") is None
 

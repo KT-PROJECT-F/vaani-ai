@@ -75,8 +75,6 @@ Examples:
 Return only the label. Do not explain your answer.
 """
 
-LANGUAGE_PROVIDER_TIMEOUT_SECONDS = 3.0
-
 
 def detect_language(text: str) -> Language:
     """Detect language using script and romanized keyword heuristics."""
@@ -120,6 +118,16 @@ def llm_detect_language(text: str) -> Language | None:
         try:
             response = model.invoke(messages)
             answer = response.content
+
+            # Gemini may return content as a list of text blocks.
+            if isinstance(answer, list):
+                answer = "".join(
+                    block["text"]
+                    for block in answer
+                    if isinstance(block, dict)
+                    and block.get("type") == "text"
+                    and isinstance(block.get("text"), str)
+                )
 
             if isinstance(answer, str):
                 answer = answer.strip().lower().strip("\"'`")
