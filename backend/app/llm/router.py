@@ -38,6 +38,7 @@ def get_chat_models(
         models.append(
             ChatGroq(
                 model=model,
+                model_name=model,
                 api_key=s.groq_api_key,
                 timeout=timeout if timeout is not None else 20,
                 max_retries=0 if timeout is not None else 1,
