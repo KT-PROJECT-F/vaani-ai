@@ -6,15 +6,19 @@ from fastapi.testclient import TestClient
 
 from app.agent.schemas import ServiceRequest
 from app.api.v1 import voice as voice_module
-from app.main import app
+from app.core.config import Settings
 from app.voice.stt import Transcript
 
-client = TestClient(app)
 
-
+@pytest.mark.parametrize(
+    "content_type",
+    ["audio/webm", "video/webm", "video/webm; codecs=opus"],
+)
 def test_voice_returns_latency_timings(
+    client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    content_type: str,
 ) -> None:
     mock_stt = AsyncMock(
         return_value=Transcript(
@@ -45,7 +49,7 @@ def test_voice_returns_latency_timings(
     with caplog.at_level(logging.INFO, logger="app.api.v1.voice"):
         response = client.post(
             "/api/v1/voice",
-            files={"file": ("test.webm", b"fake-audio", "audio/webm")},
+            files={"file": ("test.webm", b"fake-audio", content_type)},
         )
 
     assert response.status_code == 200
@@ -80,3 +84,59 @@ def test_voice_returns_latency_timings(
     assert record.agent_ms == timings["agent"]
     assert record.tts_ms == timings["tts"]
     assert record.total_ms == timings["total"]
+
+
+def test_voice_rejects_non_audio_before_transcription(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_stt = AsyncMock()
+    monkeypatch.setattr(voice_module, "transcribe", mock_stt)
+
+    response = client.post(
+        "/api/v1/voice",
+        files={"file": ("notes.txt", b"not audio", "text/plain")},
+    )
+
+    assert response.status_code == 415
+    assert response.json() == {"detail": "Unsupported audio file type"}
+    mock_stt.assert_not_awaited()
+
+
+def test_voice_uses_configured_upload_limit(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_stt = AsyncMock()
+    monkeypatch.setattr(voice_module, "transcribe", mock_stt)
+    monkeypatch.setattr(
+        voice_module,
+        "get_settings",
+        lambda: Settings(max_audio_mb=1),
+    )
+
+    response = client.post(
+        "/api/v1/voice",
+        files={"file": ("large.webm", b"a" * (1024 * 1024 + 1), "audio/webm")},
+    )
+
+    assert response.status_code == 413
+    assert response.json() == {"detail": "Audio file too large"}
+    mock_stt.assert_not_awaited()
+
+
+def test_voice_rejects_empty_audio(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_stt = AsyncMock()
+    monkeypatch.setattr(voice_module, "transcribe", mock_stt)
+
+    response = client.post(
+        "/api/v1/voice",
+        files={"file": ("empty.webm", b"", "audio/webm")},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Empty audio file"}
+    mock_stt.assert_not_awaited()
