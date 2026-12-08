@@ -1,17 +1,25 @@
 name: Evals
 
+concurrency:
+  group: evals-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     paths:
       - "backend/app/agent/**"
       - "backend/app/llm/**"
       - "evals/**"
+      - ".github/workflows/evals.yml"
+      - "backend/app/config.py"
   push:
     branches: [dev]
     paths:
       - "backend/app/agent/**"
       - "backend/app/llm/**"
       - "evals/**"
+      - ".github/workflows/evals.yml"
+      - "backend/app/config.py"
   workflow_dispatch:
 
 jobs:
