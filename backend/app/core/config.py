@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     whisper_local_model: str = "small"
 
     # Speech
+    max_audio_mb: int = 10
     groq_whisper_model: str = "whisper-large-v3"
     tts_voice_te: str = "te-IN-ShrutiNeural"
     tts_voice_hi: str = "hi-IN-SwaraNeural"
