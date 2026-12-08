@@ -1,7 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { ChatResponse } from "../api/types";
+import type { ChatResponse, VoiceResponse } from "../api/types";
 
 const urgencyStyle: Record<string, string> = {
   emergency: "bg-red-100 text-red-800",
@@ -9,19 +9,15 @@ const urgencyStyle: Record<string, string> = {
   flexible: "bg-emerald-100 text-emerald-800",
 };
 
-type ResultWithAudio = ChatResponse & {
-  reply_audio_base64?: string | null;
-};
-
 export function ResultCard({
   result,
   transcript,
 }: {
-  result: ChatResponse;
+  result: ChatResponse | VoiceResponse;
   transcript?: string;
 }) {
   const r = result.request;
-  const replyAudioBase64 = (result as ResultWithAudio).reply_audio_base64;
+  const replyAudioBase64 = "reply_audio_base64" in result ? result.reply_audio_base64 : undefined;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
