@@ -253,3 +253,17 @@ def test_main_writes_json_report_with_language_field_counts(
     assert report["languages"]["en"]["time_window"] == {"correct": 0, "total": 0}
     assert report["languages"]["hi"]["city"] == {"correct": 0, "total": 1}
     assert report["languages"]["hi"]["time_window"] == {"correct": 0, "total": 0}
+
+
+def test_main_does_not_write_json_without_json_option(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_dataset(tmp_path, monkeypatch, count=2)
+
+    monkeypatch.setattr(run_evals, "make_structured_extractor", lambda: None)
+    monkeypatch.setattr(run_evals, "rule_based_extract", lambda text: make_result())
+    monkeypatch.setattr(sys, "argv", ["run_evals.py", "--delay", "0"])
+
+    assert run_evals.main() == 0
+    assert list(tmp_path.glob("*.json")) == []
