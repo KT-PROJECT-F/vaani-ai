@@ -1,10 +1,14 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { sendChat, sendVoice } from "./api/client";
-import type { ChatResponse } from "./api/types";
-import { ResultCard } from "./components/ResultCard";
+import { ChatList } from "./components/ChatList";
+import type {
+  ChatMessageData,
+  NewChatMessage,
+} from "./components/ChatMessage";
 import { useRecorder } from "./hooks/useRecorder";
+import { useSendChat } from "./hooks/useSendChat";
+import { useSendVoice } from "./hooks/useSendVoice";
 
 const EXAMPLES = [
   {
@@ -21,33 +25,45 @@ const EXAMPLES = [
   },
 ];
 
-// Starter screen. TODO (Pair 4): chat history, booking cards, shadcn/ui, admin dashboard route.
 export default function App() {
   const [text, setText] = useState("");
-  const [result, setResult] = useState<ChatResponse | null>(null);
-  const [transcript, setTranscript] = useState<string>();
+  const [messages, setMessages] = useState<ChatMessageData[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const requestId = useRef(0);
+  const messageId = useRef(0);
+  const chatMutation = useSendChat();
+  const voiceMutation = useSendVoice();
   const recorder = useRecorder();
 
   const hasContent =
-    text.length > 0 ||
-    result !== null ||
-    transcript !== undefined ||
-    error !== null;
+    text.length > 0 || messages.length > 0 || error !== null;
+
+  function addMessage(message: NewChatMessage) {
+    const id = ++messageId.current;
+    setMessages((previousMessages) => [
+      ...previousMessages,
+      {
+        ...message,
+        id,
+      },
+    ]);
+  }
 
   function handleClear() {
     requestId.current += 1;
     setText("");
-    setResult(null);
-    setTranscript(undefined);
+    setMessages([]);
     setError(null);
     setLoading(false);
   }
 
-  async function run(task: (currentRequestId: number) => Promise<void>) {
+  async function run(
+    task: (currentRequestId: number) => Promise<void>,
+  ) {
     const currentRequestId = ++requestId.current;
+
     setLoading(true);
     setError(null);
 
@@ -55,7 +71,9 @@ export default function App() {
       await task(currentRequestId);
     } catch (e) {
       if (requestId.current === currentRequestId) {
-        setError(e instanceof Error ? e.message : "Something went wrong");
+        setError(
+          e instanceof Error ? e.message : "Something went wrong",
+        );
       }
     } finally {
       if (requestId.current === currentRequestId) {
@@ -65,14 +83,26 @@ export default function App() {
   }
 
   function submitText(message: string) {
-    if (!message.trim()) return;
+    const trimmedMessage = message.trim();
 
-    run(async (currentRequestId) => {
-      setTranscript(undefined);
-      const response = await sendChat(message);
+    if (!trimmedMessage || loading) return;
+
+    addMessage({
+      role: "user",
+      text: trimmedMessage,
+    });
+
+    setText("");
+
+    void run(async (currentRequestId) => {
+      const response = await chatMutation.mutateAsync(trimmedMessage);
 
       if (requestId.current !== currentRequestId) return;
-      setResult(response);
+
+      addMessage({
+        role: "assistant",
+        result: response,
+      });
     });
   }
 
@@ -84,114 +114,142 @@ export default function App() {
 
     const audio = await recorder.stop();
 
-    run(async (currentRequestId) => {
-      const res = await sendVoice(audio);
+    void run(async (currentRequestId) => {
+      const response = await voiceMutation.mutateAsync(audio);
 
       if (requestId.current !== currentRequestId) return;
 
-      setTranscript(res.transcript);
-      setResult(res);
+      addMessage({
+        role: "user",
+        text: response.transcript,
+      });
 
-      if (res.reply_audio_base64) {
-        new Audio(`data:audio/mpeg;base64,${res.reply_audio_base64}`).play();
+      addMessage({
+        role: "assistant",
+        result: response,
+      });
+
+      if (response.reply_audio_base64) {
+        new Audio(
+          `data:audio/mpeg;base64,${response.reply_audio_base64}`,
+        ).play();
       }
     });
   }
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-4 py-10">
-      <header>
-        <h1 className="text-3xl font-bold text-slate-900">Vaani AI</h1>
-        <p className="text-slate-600">
-          Speak a service request in Telugu, English, Hindi or a mix.
-        </p>
-      </header>
-
-      <Button
-        onClick={toggleMic}
-        disabled={loading}
-        className={`mx-auto flex h-24 w-24 items-center justify-center rounded-full text-white shadow-lg transition ${
-          recorder.recording
-            ? "animate-pulse bg-red-600"
-            : "bg-indigo-600 hover:bg-indigo-700"
-        } disabled:opacity-50`}
-        aria-label={recorder.recording ? "Stop recording" : "Start recording"}
-      >
-        {recorder.recording ? "Stop" : "Speak"}
-      </Button>
-
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submitText(text);
-        }}
-      >
-        <Input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Or type your request"
-          className="flex-1 rounded-xl border border-slate-300 px-4 py-2 focus:border-indigo-500 focus:outline-none"
-        />
-        <Button
-          type="submit"
-          disabled={loading}
-          className="rounded-xl bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
-        >
-          Go
-        </Button>
+    <main className="mx-auto flex h-dvh w-full max-w-2xl flex-col overflow-hidden px-4">
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 py-4">
+        <div>
+          <h1 className="text-3xl font-bold text-slate-900">
+            Vaani AI
+          </h1>
+          <p className="text-slate-600">
+            Speak a service request in Telugu, English, Hindi or a mix.
+          </p>
+        </div>
         {hasContent && (
           <Button
             type="button"
             variant="outline"
             onClick={handleClear}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-slate-700 hover:bg-slate-100"
+            className="shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2 text-slate-700 hover:bg-slate-100"
           >
             Clear
           </Button>
         )}
-      </form>
+      </header>
 
-      <div className="flex flex-col gap-2">
-        <p className="text-sm text-slate-500">Try an example</p>
-        {EXAMPLES.map(({ language, text: example }) => (
-          <Button
-            key={example}
-            variant="outline"
-            onClick={() => {
-              setText(example);
-              submitText(example);
-            }}
-            className="h-auto w-full justify-start whitespace-normal rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-left text-sm text-slate-900 hover:bg-slate-100"
+      <ChatList
+        messages={messages}
+        loading={loading}
+        emptyState={
+          <div className="flex flex-col gap-3">
+            <p className="text-center text-slate-500">
+              Your conversation will appear here.
+            </p>
+            <p className="text-sm text-slate-500">Try an example</p>
+            {EXAMPLES.map(({ language, text: example }) => (
+              <Button
+                key={example}
+                variant="outline"
+                disabled={loading}
+                onClick={() => submitText(example)}
+                className="h-auto w-full justify-start whitespace-normal rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-left text-sm text-slate-900 hover:bg-slate-100"
+              >
+                <span
+                  aria-label={
+                    language === "EN"
+                      ? "English"
+                      : language === "తె"
+                        ? "Telugu"
+                        : "Mixed language"
+                  }
+                  title={
+                    language === "EN"
+                      ? "English"
+                      : language === "తె"
+                        ? "Telugu"
+                        : "Mixed language"
+                  }
+                  className="mr-2 rounded-md bg-indigo-100 px-2 py-1 text-xs font-semibold text-indigo-700"
+                >
+                  {language}
+                </span>
+                {example}
+              </Button>
+            ))}
+          </div>
+        }
+      />
+
+      <footer className="shrink-0 border-t border-slate-200 bg-white py-3">
+        {error && (
+          <p
+            role="alert"
+            className="mb-3 rounded-xl bg-red-50 p-3 text-red-700"
           >
-            <span
-              aria-label={
-                language === "EN"
-                  ? "English"
-                  : language === "తె"
-                    ? "Telugu"
-                    : "Mixed language"
-              }
-              title={
-                language === "EN"
-                  ? "English"
-                  : language === "తె"
-                    ? "Telugu"
-                    : "Mixed language"
-              }
-              className="mr-2 rounded-md bg-indigo-100 px-2 py-1 text-xs font-semibold text-indigo-700"
-            >
-              {language}
-            </span>
-            {example}
-          </Button>
-        ))}
-      </div>
+            {error}
+          </p>
+        )}
 
-      {loading && <p className="text-slate-500">Thinking...</p>}
-      {error && (
-        <p className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>
-      )}
-      {result && <ResultCard result={result} transcript={transcript} />}
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitText(text);
+          }}
+        >
+          <Button
+            type="button"
+            onClick={toggleMic}
+            disabled={loading}
+            className={`shrink-0 rounded-xl text-white transition ${
+              recorder.recording
+                ? "animate-pulse bg-red-600 hover:bg-red-700"
+                : "bg-indigo-600 hover:bg-indigo-700"
+            } disabled:opacity-50`}
+            aria-label={
+              recorder.recording ? "Stop recording" : "Start recording"
+            }
+          >
+            {recorder.recording ? "Stop" : "Speak"}
+          </Button>
+          <Input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Type your request"
+            className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-2 focus:border-indigo-500 focus:outline-none"
+          />
+          <Button
+            type="submit"
+            disabled={loading || !text.trim()}
+            className="rounded-xl bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
+          >
+            Go
+          </Button>
+        </form>
+      </footer>
     </main>
   );
 }
