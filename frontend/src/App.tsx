@@ -132,12 +132,37 @@ export default function App() {
   }
 
   async function toggleMic() {
-    if (!recorder.recording) {
-      await recorder.start();
-      return;
-    }
+    try {
+      if (!recorder.recording) {
+        setError(null);
+        await recorder.start();
+        return;
+      }
 
-    await recorder.stop();
+      await recorder.stop();
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : "";
+
+      if (
+        errorName === "NotAllowedError" ||
+        errorName === "PermissionDeniedError" ||
+        errorName === "SecurityError"
+      ) {
+        setError(
+          "Microphone access is blocked. Allow it in the browser and try again.",
+        );
+      } else if (errorName === "NotFoundError") {
+        setError(
+          "No microphone found. Connect a microphone and try again.",
+        );
+      } else if (
+        errorName === "NotSupportedError"
+      ) {
+        setError("Recording is not supported in this browser.");
+      } else {
+        setError("Unable to record audio. Try again.");
+      }
+    }
   }
 
   return (

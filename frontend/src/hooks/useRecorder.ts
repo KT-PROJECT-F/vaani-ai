@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function useRecorder(onStop?: (audio: Blob) => void) {
   const [recording, setRecording] = useState(false);
@@ -21,28 +21,48 @@ export function useRecorder(onStop?: (audio: Blob) => void) {
   }
 
   async function start() {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const rec = new MediaRecorder(stream);
+    let stream: MediaStream | null = null;
 
-    chunks.current = [];
-    stopPromise.current = null;
-    elapsed.current = 0;
-    setSeconds(0);
-
-    rec.ondataavailable = (event) => chunks.current.push(event.data);
-    rec.start();
-
-    recorder.current = rec;
-    setRecording(true);
-
-    timer.current = setInterval(() => {
-      elapsed.current += 1;
-      setSeconds(elapsed.current);
-
-      if (elapsed.current >= 60) {
-        void stop();
+    try {
+      if (
+        typeof MediaRecorder === "undefined" ||
+        !navigator.mediaDevices?.getUserMedia
+      ) {
+        throw new DOMException("Recording is not supported in this browser.", "NotSupportedError");
       }
-    }, 1000);
+
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+
+      chunks.current = [];
+      stopPromise.current = null;
+      elapsed.current = 0;
+
+      setSeconds(0);
+
+      rec.ondataavailable = (event) => chunks.current.push(event.data);
+      rec.start();
+
+      recorder.current = rec;
+      setRecording(true);
+
+      timer.current = setInterval(() => {
+        elapsed.current += 1;
+        setSeconds(elapsed.current);
+
+        if (elapsed.current >= 60) {
+          void stop();
+        }
+      }, 1000);
+    } catch (error) {
+      clearTimer();
+      setRecording(false);
+      recorder.current = null;
+
+      stream?.getTracks().forEach((track) => track.stop());
+
+      throw error;
+    }
   }
 
   function stop(): Promise<Blob> {

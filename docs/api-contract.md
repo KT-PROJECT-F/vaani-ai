@@ -165,7 +165,9 @@ The response follows FastAPI's standard request validation error format.
 
 ## 3. POST /api/v1/voice
 
-Accepts an audio file using multipart form data. The upload limit is 10 MB.
+Accepts an audio file using multipart form data. The upload limit is configured by
+`MAX_AUDIO_MB` (default 10 MB). Accepted content types start with `audio/`; `video/webm` is also
+accepted for browser microphone recordings.
 
 **Request**
 
@@ -249,6 +251,16 @@ Response:
 ```json
 {
   "detail": "Audio file too large"
+}
+```
+
+**Unsupported file type — HTTP 415**
+
+Returned when the uploaded file is not audio (except `video/webm`).
+
+```json
+{
+  "detail": "Unsupported audio file type"
 }
 ```
 
