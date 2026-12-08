@@ -53,6 +53,22 @@ chore: bump dependencies
 - Every external call (LLM, STT, TTS, Telegram) needs a timeout and a fallback
 - Frontend: TypeScript strict mode, components in `src/components/`, API calls only through `src/api/`
 
+## API keys
+
+Each person uses their own free keys. Never use or ask for someone else's key, and never use the CI key locally.
+
+- Groq: create a key at console.groq.com (API Keys)
+- Gemini: create a key at aistudio.google.com/apikey
+- Copy `.env.example` to `.env` in the repo root and set `GROQ_API_KEY` and `GOOGLE_API_KEY`
+- Codespaces: add the keys as personal Codespaces secrets in your GitHub settings instead of a file
+- The app works with no keys (rule-based path), so a missing key never blocks you from running tests
+
+Free tiers have a daily limit per account. If you hit it, the app falls back to the next provider and then to rule-based extraction; this is expected, not a bug.
+
+Never commit `.env` or paste a key in an issue, PR, commit or chat. If a key leaks, delete it in the provider's console, create a new one, and follow "I committed .env or a secret" in `docs/daily-workflow.md`.
+
+CI uses its own keys, stored as repository secrets. Only the mentor changes them.
+
 ## Architecture decisions
 
 Big decisions (new library, new service, schema change) get a short ADR in `docs/adr/`. Copy `0001-record-architecture-decisions.md` as a template.
