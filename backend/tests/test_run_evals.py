@@ -179,3 +179,91 @@ def test_rule_based_mode_ignores_fallback_threshold_and_does_not_delay(
 def test_does_not_treat_unrelated_429_reference_as_rate_limit() -> None:
     error = RuntimeError("Customer ID 429 not found")
     assert run_evals.is_rate_limit_error(error) is False
+
+
+def test_main_writes_json_report_with_language_field_counts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cases = [
+        {
+            "id": "en-001",
+            "text": "English request",
+            "language": "en",
+            "expected": {
+                "service": "plumber",
+                "urgency": "today",
+                "city": "Hyderabad",
+                "area": "Madhapur",
+            },
+        },
+        {
+            "id": "en-002",
+            "text": "Another English request",
+            "language": "en",
+            "expected": {
+                "service": "electrician",
+                "urgency": "emergency",
+                "city": "Hyderabad",
+            },
+        },
+        {
+            "id": "hi-001",
+            "text": "Hindi request",
+            "language": "hi",
+            "expected": {
+                "service": "plumber",
+                "urgency": "today",
+                "city": "Vijayawada",
+            },
+        },
+    ]
+
+    dataset = tmp_path / "dataset.jsonl"
+    dataset.write_text(
+        "\n".join(json.dumps(case) for case in cases),
+        encoding="utf-8",
+    )
+    output = tmp_path / "results.json"
+
+    monkeypatch.setattr(run_evals, "DATASET", dataset)
+    monkeypatch.setattr(run_evals, "make_structured_extractor", lambda: None)
+
+    def fake_extract(text: str) -> SimpleNamespace:
+        if text == "English request":
+            return make_result(area="Madhapur")
+        if text == "Another English request":
+            return make_result(service="plumber", urgency="today")
+        return make_result(city="Hyderabad")
+
+    monkeypatch.setattr(run_evals, "rule_based_extract", fake_extract)
+    monkeypatch.setattr(sys, "argv", ["run_evals.py", "--json", str(output)])
+
+    assert run_evals.main() == 0
+
+    report = json.loads(output.read_text(encoding="utf-8"))
+
+    assert report["mode"] == "rule-based"
+    assert report["case_count"] == 3
+    assert report["overall_accuracy"] == pytest.approx(0.7)
+
+    assert report["languages"]["en"]["service"] == {"correct": 1, "total": 2}
+    assert report["languages"]["en"]["city"] == {"correct": 2, "total": 2}
+    assert report["languages"]["en"]["area"] == {"correct": 1, "total": 1}
+    assert report["languages"]["en"]["time_window"] == {"correct": 0, "total": 0}
+    assert report["languages"]["hi"]["city"] == {"correct": 0, "total": 1}
+    assert report["languages"]["hi"]["time_window"] == {"correct": 0, "total": 0}
+
+
+def test_main_does_not_write_json_without_json_option(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_dataset(tmp_path, monkeypatch, count=2)
+
+    monkeypatch.setattr(run_evals, "make_structured_extractor", lambda: None)
+    monkeypatch.setattr(run_evals, "rule_based_extract", lambda text: make_result())
+    monkeypatch.setattr(sys, "argv", ["run_evals.py", "--delay", "0"])
+
+    assert run_evals.main() == 0
+    assert list(tmp_path.glob("*.json")) == []
