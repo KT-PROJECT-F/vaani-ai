@@ -12,6 +12,14 @@ Export the specification after API changes:
 curl http://localhost:8000/openapi.json -o docs/openapi.json
 ```
 
+## Request IDs
+
+Every response includes an `X-Request-ID` header. Clients may send an `X-Request-ID`
+containing 1–64 letters, digits, or hyphens; valid values are echoed in the response.
+If the header is missing or invalid, the API generates a UUID4. Request IDs are included
+in application and access log lines. Browsers can read the response header because it is
+exposed through CORS.
+
 ## 1. GET /health
 
 Checks whether the backend is running.
@@ -157,7 +165,9 @@ The response follows FastAPI's standard request validation error format.
 
 ## 3. POST /api/v1/voice
 
-Accepts an audio file using multipart form data. The upload limit is 10 MB.
+Accepts an audio file using multipart form data. The upload limit is configured by
+`MAX_AUDIO_MB` (default 10 MB). Accepted content types start with `audio/`; `video/webm` is also
+accepted for browser microphone recordings.
 
 **Request**
 
@@ -168,7 +178,47 @@ curl -i -X POST http://localhost:8000/api/v1/voice \
 
 **Success response — HTTP 200**
 
-Not captured. Requires a valid speech recording and an available speech-to-text provider.
+Example response:
+
+```json
+{
+  "reply": "Got it. Looking for a plumber in Vijayawada (flexible).",
+  "session_id": null,
+  "language": "en",
+  "request": {
+    "service": "plumber",
+    "problem": "I need a plumber in Vijayawada",
+    "urgency": "flexible",
+    "city": "Vijayawada",
+    "area": null,
+    "time_window": null
+  },
+  "safety_steps": [],
+  "price_range": [200, 600],
+  "transcript": "I need a plumber in Vijayawada",
+  "stt_provider": "groq-whisper",
+  "stt_confidence": 0.92,
+  "stt_language": "english",
+  "reply_audio_base64": null,
+  "timings_ms": {
+    "stt": 350.0,
+    "agent": 500.0,
+    "tts": 200.0,
+    "total": 1050.0
+  }
+}
+```
+
+The values above are illustrative.
+
+**STT response fields**
+
+| Field | Type | Description |
+|---|---|---|
+| stt_confidence | number or null | STT confidence score between 0 and 1. Null when unavailable. |
+| stt_language | string or null | Language detected by the STT provider. Null when unavailable. |
+
+The `stt_language` field represents the language detected by the speech-to-text provider and may differ from the agent's `language` field.
 
 **Empty audio error — HTTP 400**
 
@@ -201,6 +251,16 @@ Response:
 ```json
 {
   "detail": "Audio file too large"
+}
+```
+
+**Unsupported file type — HTTP 415**
+
+Returned when the uploaded file is not audio (except `video/webm`).
+
+```json
+{
+  "detail": "Unsupported audio file type"
 }
 ```
 
@@ -354,6 +414,33 @@ Response:
       }
     }
   ]
+}
+```
+## Rate limiting
+
+The public API endpoints have per-IP rate limits:
+
+| Endpoint | Default limit |
+|---|---|
+| POST `/api/v1/chat` | 20 requests per minute |
+| POST `/api/v1/voice` | 10 requests per minute |
+| GET `/api/v1/providers` | 60 requests per minute |
+
+These limits can be configured using the following environment variables:
+
+- `CHAT_RATE_LIMIT`
+- `VOICE_RATE_LIMIT`
+- `PROVIDERS_RATE_LIMIT`
+
+**Rate limit exceeded — HTTP 429**
+
+When a client exceeds its allowed request limit, the API returns HTTP 429.
+
+Example response:
+
+```json
+{
+  "detail": "Rate limit exceeded"
 }
 ```
 

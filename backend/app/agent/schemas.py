@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.cities import SUPPORTED_CITIES
+
 ServiceType = Literal[
     "plumber",
     "electrician",
@@ -21,8 +23,6 @@ ServiceType = Literal[
 Urgency = Literal["emergency", "today", "flexible"]
 
 Language = Literal["en", "te", "hi", "mixed"]
-
-SUPPORTED_CITIES = ["Hyderabad", "Vijayawada", "Guntur", "Visakhapatnam", "Tirupati"]
 
 
 class ServiceRequest(BaseModel):

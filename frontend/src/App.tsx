@@ -2,10 +2,12 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChatList } from "./components/ChatList";
+import { ErrorAlert } from "./components/ErrorAlert";
 import type {
   ChatMessageData,
   NewChatMessage,
 } from "./components/ChatMessage";
+import { getErrorMessage } from "./api/errors";
 import { useRecorder } from "./hooks/useRecorder";
 import { useSendChat } from "./hooks/useSendChat";
 import { useSendVoice } from "./hooks/useSendVoice";
@@ -28,6 +30,7 @@ const EXAMPLES = [
 export default function App() {
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<ChatMessageData[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,85 +38,7 @@ export default function App() {
   const messageId = useRef(0);
   const chatMutation = useSendChat();
   const voiceMutation = useSendVoice();
-  const recorder = useRecorder();
-
-  const hasContent =
-    text.length > 0 || messages.length > 0 || error !== null;
-
-  function addMessage(message: NewChatMessage) {
-    const id = ++messageId.current;
-    setMessages((previousMessages) => [
-      ...previousMessages,
-      {
-        ...message,
-        id,
-      },
-    ]);
-  }
-
-  function handleClear() {
-    requestId.current += 1;
-    setText("");
-    setMessages([]);
-    setError(null);
-    setLoading(false);
-  }
-
-  async function run(
-    task: (currentRequestId: number) => Promise<void>,
-  ) {
-    const currentRequestId = ++requestId.current;
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      await task(currentRequestId);
-    } catch (e) {
-      if (requestId.current === currentRequestId) {
-        setError(
-          e instanceof Error ? e.message : "Something went wrong",
-        );
-      }
-    } finally {
-      if (requestId.current === currentRequestId) {
-        setLoading(false);
-      }
-    }
-  }
-
-  function submitText(message: string) {
-    const trimmedMessage = message.trim();
-
-    if (!trimmedMessage || loading) return;
-
-    addMessage({
-      role: "user",
-      text: trimmedMessage,
-    });
-
-    setText("");
-
-    void run(async (currentRequestId) => {
-      const response = await chatMutation.mutateAsync(trimmedMessage);
-
-      if (requestId.current !== currentRequestId) return;
-
-      addMessage({
-        role: "assistant",
-        result: response,
-      });
-    });
-  }
-
-  async function toggleMic() {
-    if (!recorder.recording) {
-      await recorder.start();
-      return;
-    }
-
-    const audio = await recorder.stop();
-
+  const recorder = useRecorder((audio) => {
     void run(async (currentRequestId) => {
       const response = await voiceMutation.mutateAsync(audio);
 
@@ -135,6 +60,109 @@ export default function App() {
         ).play();
       }
     });
+  });
+
+  const hasContent =
+    text.length > 0 || messages.length > 0 || error !== null;
+
+  function addMessage(message: NewChatMessage) {
+    const id = ++messageId.current;
+    setMessages((previousMessages) => [
+      ...previousMessages,
+      {
+        ...message,
+        id,
+      },
+    ]);
+  }
+
+  function handleClear() {
+    requestId.current += 1;
+    setText("");
+    setMessages([]);
+    setError(null);
+    setLoading(false);
+    setSessionId(null);
+  }
+
+  async function run(
+    task: (currentRequestId: number) => Promise<void>,
+  ) {
+    const currentRequestId = ++requestId.current;
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      await task(currentRequestId);
+    } catch (e) {
+      if (requestId.current === currentRequestId) {
+        setError(getErrorMessage(e));
+      }
+    } finally {
+      if (requestId.current === currentRequestId) {
+        setLoading(false);
+      }
+    }
+  }
+
+  function submitText(message: string) {
+    const trimmedMessage = message.trim();
+
+    if (!trimmedMessage || loading) return;
+
+    addMessage({
+      role: "user",
+      text: trimmedMessage,
+    });
+
+    setText("");
+
+    void run(async (currentRequestId) => {
+      const response = await chatMutation.mutateAsync({message: trimmedMessage, session_id: sessionId});
+
+      if (requestId.current !== currentRequestId) return;
+      setSessionId(response.session_id);
+
+      addMessage({
+        role: "assistant",
+        result: response,
+      });
+    });
+  }
+
+  async function toggleMic() {
+    try {
+      if (!recorder.recording) {
+        setError(null);
+        await recorder.start();
+        return;
+      }
+
+      await recorder.stop();
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : "";
+
+      if (
+        errorName === "NotAllowedError" ||
+        errorName === "PermissionDeniedError" ||
+        errorName === "SecurityError"
+      ) {
+        setError(
+          "Microphone access is blocked. Allow it in the browser and try again.",
+        );
+      } else if (errorName === "NotFoundError") {
+        setError(
+          "No microphone found. Connect a microphone and try again.",
+        );
+      } else if (
+        errorName === "NotSupportedError"
+      ) {
+        setError("Recording is not supported in this browser.");
+      } else {
+        setError("Unable to record audio. Try again.");
+      }
+    }
   }
 
   return (
@@ -205,12 +233,12 @@ export default function App() {
 
       <footer className="shrink-0 border-t border-slate-200 bg-white py-3">
         {error && (
-          <p
-            role="alert"
-            className="mb-3 rounded-xl bg-red-50 p-3 text-red-700"
-          >
-            {error}
-          </p>
+          <div className="mb-3">
+            <ErrorAlert
+              message={error}
+              onDismiss={() => setError(null)}
+            />
+          </div>
         )}
 
         <form
@@ -235,6 +263,16 @@ export default function App() {
           >
             {recorder.recording ? "Stop" : "Speak"}
           </Button>
+          {recorder.recording && (
+            <span
+              className="min-w-[3rem] text-sm font-medium tabular-nums text-slate-700"
+              role="timer"
+              aria-live="off"
+            >
+              {Math.floor(recorder.seconds / 60)}:
+              {String(recorder.seconds % 60).padStart(2, "0")}
+            </span>
+          )}
           <Input
             value={text}
             onChange={(e) => setText(e.target.value)}

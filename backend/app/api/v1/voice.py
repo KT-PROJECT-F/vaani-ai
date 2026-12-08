@@ -2,29 +2,37 @@ import base64
 import logging
 import time
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.agent.graph import run_agent
+from app.api.ratelimit import limiter
 from app.api.v1.chat import to_chat_out
+from app.core.config import get_settings
 from app.schemas.api import VoiceOut
 from app.voice.stt import STTUnavailableError, transcribe
 from app.voice.tts import synthesize
 
+settings = get_settings()
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB
-
 
 @router.post("/voice", response_model=VoiceOut)
-async def voice(file: UploadFile) -> VoiceOut:
+@limiter.limit(settings.voice_rate_limit)
+async def voice(request: Request, response: Response, file: UploadFile) -> VoiceOut:
     total_start = time.perf_counter()
+
+    content_type = (file.content_type or "").lower().partition(";")[0].strip()
+    if not (content_type.startswith("audio/") or content_type == "video/webm"):
+        raise HTTPException(status_code=415, detail="Unsupported audio file type")
 
     audio = await file.read()
     if not audio:
         raise HTTPException(status_code=400, detail="Empty audio file")
-    if len(audio) > MAX_AUDIO_BYTES:
+    max_audio_bytes = get_settings().max_audio_mb * 1024 * 1024
+    if len(audio) > max_audio_bytes:
         raise HTTPException(status_code=413, detail="Audio file too large")
 
     stt_start = time.perf_counter()
@@ -77,6 +85,8 @@ async def voice(file: UploadFile) -> VoiceOut:
         **out.model_dump(),
         transcript=transcript.text,
         stt_provider=transcript.provider,
+        stt_confidence=transcript.confidence,
+        stt_language=transcript.language,
         reply_audio_base64=reply_audio_base64,
         timings_ms=timings_ms,
     )

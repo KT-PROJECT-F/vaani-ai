@@ -24,6 +24,8 @@ class ChatOut(BaseModel):
 class VoiceOut(ChatOut):
     transcript: str
     stt_provider: str
+    stt_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    stt_language: str | None = None
     reply_audio_base64: str | None = None
     timings_ms: dict[str, float] | None = None
 

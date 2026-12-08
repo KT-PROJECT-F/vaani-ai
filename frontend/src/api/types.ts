@@ -29,6 +29,8 @@ export interface ChatResponse {
 export interface VoiceResponse extends ChatResponse {
   transcript: string;
   stt_provider: string;
+  stt_confidence: number | null;
+  stt_language: string | null;
   reply_audio_base64: string | null;
   timings_ms?: Record<string, number> | null;
 }

@@ -1,16 +1,19 @@
 """Run the extraction eval suite.
 
-Run from the backend folder:  python ../evals/run_evals.py [--min-accuracy 0.85]
+Run from the backend folder:
+    python ../evals/run_evals.py [--min-accuracy 0.85] [--delay 1]
+    [--max-fallback-ratio 0.2] [--json ../evals/results.json]
 
-Uses the LLM extractor if keys are set, otherwise the rule-based extractor.
-Scores each field separately and exits with code 1 if overall accuracy is below the minimum.
-TODO (Pair 2): grow to 100 utterances and save results as EvalRun.
+Uses the configured LLM extractor when available, otherwise rule-based extraction.
+Rate-limit errors are retried before falling back to rule-based extraction.
 """
 
 import argparse
 import json
 import sys
+import time
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
@@ -21,12 +24,77 @@ from app.llm.router import make_structured_extractor
 
 DATASET = Path(__file__).resolve().parent / "dataset.jsonl"
 FIELDS = ["service", "urgency", "city", "area", "time_window"]
+MAX_RETRIES = 3
+
+
+def is_rate_limit_error(exc: Exception) -> bool:
+    """Check an exception and its causes for rate-limit errors."""
+    current: BaseException | None = exc
+    seen: set[int] = set()
+
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+
+        status_code = getattr(current, "status_code", None)
+        response = getattr(current, "response", None)
+        response_status = getattr(response, "status_code", None)
+
+        message = str(current).casefold()
+        if (
+            status_code == 429
+            or response_status == 429
+            or "rate limit" in message
+            or "rate_limit" in message
+            or "too many requests" in message
+        ):
+            return True
+
+        current = current.__cause__ or current.__context__
+
+    return False
+
+
+def extract_with_retries(
+    extract: Callable[[str], ServiceRequest],
+    text: str,
+    case_id: str,
+    sleep: Callable[[float], None] | None = None,
+) -> tuple[ServiceRequest | None, int, bool]:
+    """Retry rate-limit errors, then report failure for rule-based fallback."""
+    sleep = sleep or time.sleep
+    retries = 0
+
+    while True:
+        try:
+            return extract(text), retries, False
+        except Exception as exc:  # noqa: BLE001
+            if not is_rate_limit_error(exc) or retries >= MAX_RETRIES:
+                print(f"WARNING {case_id}: LLM extraction failed ({exc})")
+                return None, retries, True
+
+            retries += 1
+            wait = 2 ** (retries - 1)
+            print(f"RETRY {case_id}: rate limit; attempt {retries}/{MAX_RETRIES}, waiting {wait}s")
+            sleep(wait)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--min-accuracy", type=float, default=0.0)
+    parser.add_argument("--delay", type=float, default=1.0)
+    parser.add_argument("--max-fallback-ratio", type=float, default=0.2)
+    parser.add_argument(
+        "--json",
+        type=Path,
+        default=None,
+        help="Write evaluation results to a JSON file",
+    )
     args = parser.parse_args()
+
+    if args.delay < 0:
+        parser.error("--delay must be non-negative")
+    if not 0 <= args.max_fallback_ratio <= 1:
+        parser.error("--max-fallback-ratio must be between 0 and 1")
 
     extractor = make_structured_extractor()
     mode = "llm" if extractor else "rule-based"
@@ -36,16 +104,26 @@ def main() -> int:
 
     correct: dict[str, int] = defaultdict(int)
     by_language: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    by_language_field: dict[str, dict[str, list[int]]] = defaultdict(
+        lambda: defaultdict(lambda: [0, 0])
+    )
+
     failures: list[str] = []
     fallbacks = 0
+    retried_cases = 0
+    total_retries = 0
 
-    for case in cases:
-        try:
-            result: ServiceRequest = extract(case["text"])
-        except Exception as exc:  # noqa: BLE001 - same fallback as extract_details_node
-            print(f"WARNING {case['id']}: LLM extraction failed ({exc}); using rule-based")
-            result = rule_based_extract(case["text"])
-            fallbacks += 1
+    for index, case in enumerate(cases):
+        if mode == "llm":
+            result, retries, failed = extract_with_retries(extract, case["text"], case["id"])
+            total_retries += retries
+            retried_cases += retries > 0
+
+            if failed:
+                result = rule_based_extract(case["text"])
+                fallbacks += 1
+        else:
+            result = extract(case["text"])
 
         for field in FIELDS:
             if field not in case["expected"]:
@@ -63,25 +141,69 @@ def main() -> int:
             by_language[case["language"]][0] += ok
             by_language[case["language"]][1] += 1
 
+            by_language_field[case["language"]][field][0] += ok
+            by_language_field[case["language"]][field][1] += 1
+
             if not ok:
                 failures.append(f"{case['id']}: {field} expected={expected!r} got={actual!r}")
 
-    total = sum(field in case["expected"] for case in cases for field in FIELDS)
+        if mode == "llm" and index < len(cases) - 1 and args.delay:
+            time.sleep(args.delay)
 
+    total = sum(field in case["expected"] for case in cases for field in FIELDS)
     overall = sum(correct.values()) / total if total else 0.0
+    fallback_ratio = fallbacks / len(cases) if cases else 0.0
 
     print(f"Mode: {mode} | cases: {len(cases)}")
-
-    if fallbacks:
-        print(f"  WARNING: {fallbacks}/{len(cases)} cases fell back to rule-based extraction")
+    print(f"  Cases requiring retries: {retried_cases}")
+    print(f"  Total retry attempts:    {total_retries}")
+    print(f"  Fallback cases:          {fallbacks}/{len(cases)}")
+    print(f"  Fallback ratio:          {fallback_ratio:.1%}")
 
     for field in FIELDS:
         field_total = sum(field in case["expected"] for case in cases)
         print(f"  {field:<12} {correct[field]}/{field_total}")
+
     for lang, (ok, n) in sorted(by_language.items()):
         print(f"  lang {lang:<6} {ok / n:.0%}")
 
-    print(f"Overall: {overall:.0%}")
+    print("\nLanguage accuracy by field")
+
+    column_width = 14
+    print(f"{'Language':<10}" + "".join(f"{field:<{column_width}}" for field in FIELDS))
+
+    for lang in sorted(by_language_field):
+        row = f"{lang:<10}"
+        for field in FIELDS:
+            ok, n = by_language_field[lang][field]
+            row += f"{f'{ok}/{n}':<{column_width}}"
+        print(row)
+
+    if args.json is not None:
+        report = {
+            "mode": mode,
+            "case_count": len(cases),
+            "overall_accuracy": overall,
+            "languages": {
+                lang: {
+                    field: {
+                        "correct": by_language_field[lang][field][0],
+                        "total": by_language_field[lang][field][1],
+                    }
+                    for field in FIELDS
+                }
+                for lang in sorted(by_language_field)
+            },
+        }
+
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(
+            json.dumps(report, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        print(f"\nJSON report written to: {args.json}")
+
+    print(f"\nOverall: {overall:.0%}")
 
     if failures:
         print("\nFailures:")
@@ -89,6 +211,13 @@ def main() -> int:
 
     if overall < args.min_accuracy:
         print(f"\nFAILED: {overall:.0%} < required {args.min_accuracy:.0%}")
+        return 1
+
+    if mode == "llm" and fallback_ratio > args.max_fallback_ratio:
+        print(
+            f"\nFAILED: fallback ratio {fallback_ratio:.1%} exceeds "
+            f"maximum {args.max_fallback_ratio:.1%}"
+        )
         return 1
 
     return 0
