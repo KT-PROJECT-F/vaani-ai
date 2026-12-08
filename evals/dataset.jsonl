@@ -53,8 +53,10 @@
 {"id":"te-015","language":"te","text":"అమ్మ్ విజయవాడలో electrician కావాలి, wire దగ్గర...","expected":{"service":"electrician","city":"Vijayawada"}}
 {"id":"te-016","language":"te","text":"హా హా గుంటూరులో pest control కావాలి, pest control రేపు సాయంత్రం పంపండి","expected":{"service":"pest_control","urgency":"flexible","city":"Guntur","time_window":"evening"}}
 {"id":"te-017","language":"te","text":"అమ్మ్ తిరుపతిలో house cleaning కావాలి, house cleaning ఈరోజు మధ్యాహ్నం పంపండి","expected":{"service":"house_cleaning","urgency":"today","city":"Tirupati","time_window":"afternoon"}}
-{"id":"hi-011","language":"hi","text":"अम्म... Hyderabad में plumber चाहिए चाहिए, कल सुबह भेज दीजिए","expected":{"service":"plumber","urgency":"flexible","city":"Hyderabad","time_window":"morning"}}
-{"id":"hi-012","language":"hi","text":"हाँ पानी पानी नहीं आ रहा है, Hyderabad में water tanker अभी भेजिए","expected":{"service":"water_tanker","urgency":"today","city":"Hyderabad","time_window":"now"}}
+{"id":"hi-011","language":"hi","text":"अम्म... हैदराबाद में प्लंबर चाहिए चाहिए, कल सुबह भेज दीजिए","expected":{"service":"plumber","urgency":"flexible","city":"Hyderabad","time_window":"morning"}}
+{"id":"hi-012","language":"hi","text":"हाँ पानी पानी नहीं आ रहा है, हैदराबाद में पानी का टैंकर अभी भेजिए","expected":{"service":"water_tanker","urgency":"today","city":"Hyderabad","time_window":"now"}}
 {"id":"mixed-015","language":"mixed","text":"Umm Hyderabad lo water tanker kavali water water because...","expected":{"service":"water_tanker","city":"Hyderabad"}}
 {"id":"mixed-016","language":"mixed","text":"Umm Guntur lo plumber kavali sink sink leak avutondi, now pampandi","expected":{"service":"plumber","urgency":"today","city":"Guntur","time_window":"now"}}
 {"id":"mixed-017","language":"mixed","text":"Haa haa Visakhapatnam lo carpenter kavali, cupboard cupboard repair cheyyali, evening pampandi","expected":{"service":"carpenter","urgency":"flexible","city":"Visakhapatnam","time_window":"evening"}}
+{"id": "en-015", "language": "en", "text": "Uh, plumber needed in Guntur, Brodipet, near Brodipet main road, the kitchen sink is leaking.", "expected": {"service": "plumber", "city": "Guntur", "area": "Brodipet"}}
+{"id": "en-016", "language": "en", "text": "Um, uh, there's a gas smell, gas smell near the kitchen stove in Hyderabad... I think it's leaking, please send help immediately.", "expected": {"service": "unknown", "urgency": "emergency", "city": "Hyderabad"}}
