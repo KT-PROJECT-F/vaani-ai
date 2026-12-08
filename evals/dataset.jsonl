@@ -48,3 +48,13 @@
 {"id":"hi-008","language":"hi","text":"गुंटूर में शांति कॉलोनी के पास घर की दीवारों पर paint करवाना है। दोपहर में painter भेजिए।","expected":{"service":"painter","urgency":"flexible","city":"Guntur","area":"शांति कॉलोनी","time_window":"afternoon"}}
 {"id":"hi-009","language":"hi","text":"विशाखापत्तनम में नीलम लेआउट में पानी नहीं आ रहा है। अभी water tanker भेज दीजिए।","expected":{"service":"water_tanker","urgency":"today","city":"Visakhapatnam","area":"नीलम लेआउट","time_window":"now"}}
 {"id":"hi-010","language":"hi","text":"विजयवाड़ा में आनंद नगर के पास मेरी washing machine खराब हो गई है। शाम को technician भेज दीजिए।","expected":{"service":"appliance_repair","urgency":"flexible","city":"Vijayawada","area":"आनंद नगर","time_window":"evening"}}
+{"id":"en-013","language":"en","text":"Umm I need a plumber plumber in Guntur because the kitchen sink is...","expected":{"service":"plumber","city":"Guntur"}}
+{"id":"en-014","language":"en","text":"Uh the AC the AC stopped working in Hyderabad send an AC repair person tomorrow morning please","expected":{"service":"ac_repair","urgency":"flexible","city":"Hyderabad","time_window":"morning"}}
+{"id":"te-015","language":"te","text":"అమ్మ్ విజయవాడలో electrician కావాలి, wire దగ్గర...","expected":{"service":"electrician","city":"Vijayawada"}}
+{"id":"te-016","language":"te","text":"హా హా గుంటూరులో pest control కావాలి, pest control రేపు సాయంత్రం పంపండి","expected":{"service":"pest_control","urgency":"flexible","city":"Guntur","time_window":"evening"}}
+{"id":"te-017","language":"te","text":"అమ్మ్ తిరుపతిలో house cleaning కావాలి, house cleaning ఈరోజు మధ్యాహ్నం పంపండి","expected":{"service":"house_cleaning","urgency":"today","city":"Tirupati","time_window":"afternoon"}}
+{"id":"hi-011","language":"hi","text":"अम्म... Hyderabad में plumber चाहिए चाहिए, कल सुबह भेज दीजिए","expected":{"service":"plumber","urgency":"flexible","city":"Hyderabad","time_window":"morning"}}
+{"id":"hi-012","language":"hi","text":"हाँ पानी पानी नहीं आ रहा है, Hyderabad में water tanker अभी भेजिए","expected":{"service":"water_tanker","urgency":"today","city":"Hyderabad","time_window":"now"}}
+{"id":"mixed-015","language":"mixed","text":"Umm Hyderabad lo water tanker kavali water water because...","expected":{"service":"water_tanker","city":"Hyderabad"}}
+{"id":"mixed-016","language":"mixed","text":"Umm Guntur lo plumber kavali sink sink leak avutondi, now pampandi","expected":{"service":"plumber","urgency":"today","city":"Guntur","time_window":"now"}}
+{"id":"mixed-017","language":"mixed","text":"Haa haa Visakhapatnam lo carpenter kavali, cupboard cupboard repair cheyyali, evening pampandi","expected":{"service":"carpenter","urgency":"flexible","city":"Visakhapatnam","time_window":"evening"}}
