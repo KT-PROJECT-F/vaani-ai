@@ -3,6 +3,7 @@
 TODO (Pair 1): Track audio caching for repeated phrases separately.
 """
 
+import asyncio
 import logging
 import unicodedata
 
@@ -38,18 +39,32 @@ def voice_for(language: str, text: str = "") -> str:
 
 
 async def synthesize(text: str, language: str) -> bytes | None:
+    settings = get_settings()
+
     try:
         import edge_tts
 
         communicate = edge_tts.Communicate(text, voice_for(language, text))
-        audio = bytearray()
 
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                audio.extend(chunk["data"])
+        async def collect_audio() -> bytes | None:
+            audio = bytearray()
 
-        return bytes(audio) or None
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    audio.extend(chunk["data"])
 
+            return bytes(audio) or None
+
+        return await asyncio.wait_for(
+            collect_audio(),
+            timeout=settings.tts_timeout_seconds,
+        )
+    except TimeoutError:
+        logger.warning(
+            "TTS synthesis timed out after %s seconds, replying with text only",
+            settings.tts_timeout_seconds,
+        )
+        return None
     except Exception:
         logger.exception("TTS failed, replying with text only")
         return None
