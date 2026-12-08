@@ -59,19 +59,9 @@ def invoke_structured(schema: type[Any], system_prompt: str, user_text: str) -> 
 
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_text)]
     last_error: Exception | None = None
-    from langchain_groq import ChatGroq
-
     for model in models:
         try:
-            if isinstance(model, ChatGroq):
-                structured_model = model.with_structured_output(
-                    schema,
-                    method="json_schema",
-                )
-            else:
-                structured_model = model.with_structured_output(schema)
-
-            return structured_model.invoke(messages)
+            return model.with_structured_output(schema).invoke(messages)
         except Exception as exc:  # noqa: BLE001 - try the next provider
             logger.warning("LLM %s failed: %s", type(model).__name__, exc)
             last_error = exc

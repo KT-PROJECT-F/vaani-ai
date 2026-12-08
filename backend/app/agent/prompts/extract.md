@@ -27,7 +27,7 @@ Rules:
 - If the user reports a gas leak, gas smell, or suspected gas leakage, always set `service` to `unknown` and `urgency` to `emergency`.
 - Never classify a gas leak as plumbing, even if the user mentions a pipe.
 - Gas-related safety emergencies must take priority over normal service classification and urgency rules.
-- Do not downgrade gas leak reports to flexible or urgent, even when the user describes the issue casually.
+- Do not downgrade gas leak reports to flexible or today, even when the user describes the issue casually.
 - If a gas leak is reported alongside another service request, prioritize the gas leak and set urgency to emergency.
 
 ## Multilingual Extraction Examples
