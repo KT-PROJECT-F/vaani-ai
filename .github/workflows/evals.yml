@@ -11,7 +11,7 @@ on:
       - "backend/app/llm/**"
       - "evals/**"
       - ".github/workflows/evals.yml"
-      - "backend/app/config.py"
+      - "backend/app/core/config.py"
   push:
     branches: [dev]
     paths:
