@@ -35,11 +35,7 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
         from langchain_groq import ChatGroq
 
         model = s.groq_model_fast if kind == "fast" else s.groq_model_smart
-        models.append(
-            ChatGroq(
-                model=model, api_key=s.groq_api_key, timeout=20, max_retries=1
-            )
-        )
+        models.append(ChatGroq(model=model, api_key=s.groq_api_key, timeout=20, max_retries=1))
 
     if s.google_api_key:
         from langchain_google_genai import ChatGoogleGenerativeAI
@@ -83,7 +79,7 @@ def _recover_tool_use_output(exc: Exception, schema: type[Any]) -> Any | None:
         flags=re.IGNORECASE,
     )
     if marker:
-        generated_text = message[marker.end():]
+        generated_text = message[marker.end() :]
         decoder = json.JSONDecoder()
 
         for index, char in enumerate(generated_text):

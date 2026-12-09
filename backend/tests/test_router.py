@@ -26,9 +26,7 @@ class FakeModel:
     ],
 )
 def test_recovers_json_from_tool_use_failed(monkeypatch, json_output):
-    groq = FakeModel(
-        error=RuntimeError(f"tool_use_failed: generated output: {json_output}")
-    )
+    groq = FakeModel(error=RuntimeError(f"tool_use_failed: generated output: {json_output}"))
     monkeypatch.setattr("app.llm.router.get_chat_models", lambda kind="fast": [groq])
 
     result = invoke_structured(ServiceRequest, "system prompt", "Need a plumber")
@@ -40,13 +38,9 @@ def test_recovers_json_from_tool_use_failed(monkeypatch, json_output):
 
 def test_invalid_recovered_json_uses_next_provider(monkeypatch):
     groq = FakeModel(
-        error=RuntimeError(
-            'tool_use_failed: {"service": "invalid_service", "city": "Guntur"}'
-        )
+        error=RuntimeError('tool_use_failed: {"service": "invalid_service", "city": "Guntur"}')
     )
-    gemini = FakeModel(
-        result=ServiceRequest(service="electrician", city="Hyderabad")
-    )
+    gemini = FakeModel(result=ServiceRequest(service="electrician", city="Hyderabad"))
     monkeypatch.setattr(
         "app.llm.router.get_chat_models",
         lambda kind="fast": [groq, gemini],
@@ -69,17 +63,13 @@ def test_does_not_recover_unrelated_error_metadata(monkeypatch):
             'generated output: {"service": "invalid_service", "city": "Guntur"}'
         )
     )
-    gemini = FakeModel(
-        result=ServiceRequest(service="electrician", city="Hyderabad")
-    )
+    gemini = FakeModel(result=ServiceRequest(service="electrician", city="Hyderabad"))
     monkeypatch.setattr(
         "app.llm.router.get_chat_models",
         lambda kind="fast": [groq, gemini],
     )
 
-    result = invoke_structured(
-        ServiceRequest, "system prompt", "Need an electrician"
-    )
+    result = invoke_structured(ServiceRequest, "system prompt", "Need an electrician")
 
     assert result.service == "electrician"
     assert result.city == "Hyderabad"
