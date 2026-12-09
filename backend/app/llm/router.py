@@ -4,12 +4,15 @@ Each provider is tried in order. If none is configured, callers get None and fal
 to rule-based logic, so the app runs without any API keys.
 """
 
+import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import ValidationError
 
 from app.agent.schemas import ServiceRequest
 from app.core.config import get_settings
@@ -33,7 +36,7 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
 
         model = s.groq_model_fast if kind == "fast" else s.groq_model_smart
         models.append(
-            ChatGroq(  # type: ignore[call-arg]
+            ChatGroq(
                 model=model, api_key=s.groq_api_key, timeout=20, max_retries=1
             )
         )
@@ -41,7 +44,13 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
     if s.google_api_key:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        models.append(ChatGoogleGenerativeAI(model=s.gemini_model, google_api_key=s.google_api_key))
+        models.append(
+            ChatGoogleGenerativeAI(
+                model=s.gemini_model,
+                google_api_key=s.google_api_key,
+                request_timeout=20,
+            )
+        )
 
     if s.enable_local_fallbacks:
         from langchain_ollama import ChatOllama
@@ -51,20 +60,73 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
     return models
 
 
+def _recover_tool_use_output(exc: Exception, schema: type[Any]) -> Any | None:
+    """Recover and validate generated JSON from a Groq tool-use error."""
+    message = str(exc)
+
+    if "tool_use_failed" not in message.casefold():
+        return None
+
+    candidates = [
+        match.group(1).strip()
+        for match in re.finditer(
+            r"```(?:json)?\s*(.*?)```",
+            message,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+    ]
+
+    # Only inspect raw JSON after an explicit generated-output marker.
+    marker = re.search(
+        r"(?:generated output|generated text|failed_generation)\s*[:=]\s*",
+        message,
+        flags=re.IGNORECASE,
+    )
+    if marker:
+        generated_text = message[marker.end():]
+        decoder = json.JSONDecoder()
+
+        for index, char in enumerate(generated_text):
+            if char == "{":
+                try:
+                    parsed, _ = decoder.raw_decode(generated_text, index)
+                except json.JSONDecodeError:
+                    continue
+                candidates.append(json.dumps(parsed))
+
+    for candidate in candidates:
+        try:
+            return schema.model_validate(json.loads(candidate))
+        except (json.JSONDecodeError, ValidationError, TypeError, ValueError):
+            continue
+
+    return None
+
+
 def invoke_structured(schema: type[Any], system_prompt: str, user_text: str) -> Any:
-    """Try each model in order until one returns valid structured output."""
+    """Try each model until one returns valid structured output."""
     models = get_chat_models("fast")
     if not models:
         raise RuntimeError("No LLM configured")
 
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_text)]
     last_error: Exception | None = None
+
     for model in models:
         try:
             return model.with_structured_output(schema).invoke(messages)
         except Exception as exc:  # noqa: BLE001 - try the next provider
             logger.warning("LLM %s failed: %s", type(model).__name__, exc)
             last_error = exc
+
+            recovered = _recover_tool_use_output(exc, schema)
+            if recovered is not None:
+                logger.info(
+                    "Recovered structured output from %s tool-use error",
+                    type(model).__name__,
+                )
+                return recovered
+
     raise RuntimeError("All LLM providers failed") from last_error
 
 
@@ -73,6 +135,7 @@ def make_structured_extractor() -> Any:
     if not get_chat_models():
         logger.info("No LLM keys set: using rule-based extractor")
         return None
+
     prompt = load_prompt("extract")
 
     def extractor(text: str) -> ServiceRequest:
