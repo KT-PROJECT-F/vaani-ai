@@ -1,3 +1,4 @@
+
 import { useQuery } from "@tanstack/react-query";
 import { getProviders } from "../api/client";
 
@@ -6,7 +7,7 @@ import { getProviders } from "../api/client";
 export function useProviders(service: string, city: string) {
   return useQuery({
     queryKey: ["providers", service, city],
-    queryFn: () => getProviders(service, city),
+    queryFn: () => getProviders(service, city, 3),
     enabled: Boolean(service && city),
   });
 }
