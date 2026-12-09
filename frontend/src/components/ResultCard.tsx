@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ChatResponse, VoiceResponse } from "../api/types";
+import { ProviderList } from "./ProviderList";
 
 const urgencyStyle: Record<string, string> = {
   emergency: "bg-red-100 text-red-800",
@@ -116,7 +117,7 @@ export function ResultCard({
           <dt className="text-slate-500">Urgency</dt>
           <dd>
             <span
-              className={`rounded-full px-2 py-0.5 text-xs font-medium ${urgencyStyle[r.urgency]}`}
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${urgencyStyle[r.urgency] ?? "bg-slate-100 text-slate-800"}`}
             >
               {r.urgency}
             </span>
@@ -126,7 +127,7 @@ export function ResultCard({
         {result.price_range && (
           <Field
             label="Estimate"
-            value={`Rs ${result.price_range[0]} to ${result.price_range[1]}`}
+            value={`Rs ${result.price_range[0]} to Rs ${result.price_range[1]}`}
           />
         )}
       </dl>
@@ -134,6 +135,8 @@ export function ResultCard({
       <p className="mt-3 text-xs text-slate-400">
         Detected language: {result.language}
       </p>
+
+      <ProviderList service={r.service} city={r.city} />
     </div>
   );
 }
