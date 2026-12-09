@@ -6,7 +6,6 @@ to rule-based logic, so the app runs without any API keys.
 
 import json
 import logging
-import re
 from pathlib import Path
 from typing import Any
 
@@ -65,45 +64,56 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
 
 def _recover_tool_use_output(exc: Exception, schema: type[Any]) -> Any | None:
     """Recover and validate generated JSON from a Groq tool-use error."""
-    message = str(exc)
+    body = getattr(exc, "body", None)
 
-    if "tool_use_failed" not in message.casefold():
+    if not isinstance(body, dict):
         return None
 
-    candidates = [
-        match.group(1).strip()
-        for match in re.finditer(
-            r"```(?:json)?\s*(.*?)```",
-            message,
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-    ]
+    error = body.get("error")
+    if not isinstance(error, dict):
+        return None
 
-    # Only inspect raw JSON after an explicit generated-output marker.
-    marker = re.search(
-        r"(?:generated output|generated text|failed_generation)\s*[:=]\s*",
-        message,
-        flags=re.IGNORECASE,
-    )
-    if marker:
-        generated_text = message[marker.end() :]
-        decoder = json.JSONDecoder()
+    if error.get("code") != "tool_use_failed":
+        return None
 
-        for index, char in enumerate(generated_text):
-            if char == "{":
-                try:
-                    parsed, _ = decoder.raw_decode(generated_text, index)
-                except json.JSONDecodeError:
-                    continue
-                candidates.append(json.dumps(parsed))
+    generated = error.get("failed_generation")
 
-    for candidate in candidates:
-        try:
-            return schema.model_validate(json.loads(candidate))
-        except (json.JSONDecodeError, ValidationError, TypeError, ValueError):
-            continue
+    if not isinstance(generated, str):
+        return None
 
-    return None
+    generated = generated.strip()
+
+    # Remove Markdown code fences when Groq returns fenced JSON.
+    if generated.startswith("```"):
+        lines = generated.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        generated = "\n".join(lines).strip()
+
+    try:
+        generated = json.loads(generated)
+    except json.JSONDecodeError:
+        return None
+
+    if not isinstance(generated, dict):
+        return None
+
+    # Unwrap tool-call arguments, regardless of the tool name.
+    # Examples: {"name": "json", "arguments": {...}}
+    #           {"name": "serviceRequest", "arguments": {...}}
+    arguments = generated.get("arguments")
+    if isinstance(arguments, dict):
+        generated = arguments
+
+    if not isinstance(generated, dict):
+        return None
+
+    try:
+        return schema.model_validate(generated)
+    except (ValidationError, TypeError, ValueError):
+        return None
 
 
 def invoke_structured(schema: type[Any], system_prompt: str, user_text: str) -> Any:
