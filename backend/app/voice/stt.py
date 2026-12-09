@@ -3,12 +3,17 @@
 import asyncio
 import logging
 import math
+import os
 import tempfile
+import threading
 from dataclasses import dataclass
+from typing import Any
 
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
+_local_model: Any = None
+_local_model_lock = threading.Lock()
 
 
 class STTUnavailableError(RuntimeError):
@@ -63,25 +68,51 @@ async def _groq_transcribe(audio: bytes, filename: str) -> Transcript:
     )
 
 
-def _local_transcribe(audio: bytes, filename: str) -> Transcript:
-    from faster_whisper import WhisperModel
+def _get_local_model() -> Any:
+    global _local_model
 
-    s = get_settings()
+    with _local_model_lock:
+        if _local_model is None:
+            from faster_whisper import WhisperModel
+
+            s = get_settings()
+            _local_model = WhisperModel(
+                s.whisper_local_model,
+                device="cpu",
+                compute_type="int8",
+            )
+
+        return _local_model
+
+
+def _local_transcribe(audio: bytes, filename: str) -> Transcript:
     suffix = "." + filename.rsplit(".", 1)[-1] if "." in filename else ".webm"
-    with tempfile.NamedTemporaryFile(suffix=suffix) as f:
-        f.write(audio)
-        f.flush()
-        model = WhisperModel(s.whisper_local_model, compute_type="int8")
-        segments, info = model.transcribe(f.name)
+    temp_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            suffix=suffix,
+            delete=False,
+        ) as f:
+            temp_path = f.name
+            f.write(audio)
+
+        model = _get_local_model()
+        segments, info = model.transcribe(temp_path)
         segment_list = list(segments)
+
         text = " ".join(seg.text for seg in segment_list).strip()
         logprobs = [seg.avg_logprob for seg in segment_list]
-    return Transcript(
-        text=text,
-        language=info.language,
-        provider="faster-whisper",
-        confidence=_calculate_confidence(logprobs),
-    )
+
+        return Transcript(
+            text=text,
+            language=info.language,
+            provider="faster-whisper",
+            confidence=_calculate_confidence(logprobs),
+        )
+    finally:
+        if temp_path is not None:
+            os.unlink(temp_path)
 
 
 async def transcribe(audio: bytes, filename: str = "audio.webm") -> Transcript:

@@ -6,12 +6,14 @@ interface ChatListProps {
   messages: ChatMessageData[];
   loading: boolean;
   emptyState: ReactNode;
+  onEditSubmit: (text: string) => void;
 }
 
 export function ChatList({
   messages,
   loading,
   emptyState,
+  onEditSubmit,
 }: ChatListProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -34,7 +36,12 @@ export function ChatList({
         <div className="m-auto w-full">{emptyState}</div>
       ) : (
         messages.map((message) => (
-          <ChatMessage key={message.id} message={message} />
+          <ChatMessage
+            key={message.id}
+            message={message}
+            onEditSubmit={onEditSubmit}
+            disabled={loading}
+          />
         ))
       )}
 

@@ -1,16 +1,23 @@
 import math
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.voice import stt
 from app.voice.stt import (
     Transcript,
     _calculate_confidence,
     _groq_transcribe,
     _local_transcribe,
 )
+
+
+@pytest.fixture(autouse=True)
+def reset_local_model(monkeypatch):
+    monkeypatch.setattr(stt, "_local_model", None)
 
 
 def test_transcript_default_confidence():
@@ -125,3 +132,76 @@ def test_local_confidence(monkeypatch, logprobs, expected):
         assert result.confidence is None
     else:
         assert result.confidence == pytest.approx(expected)
+
+
+def test_local_model_reused(monkeypatch):
+    model = MagicMock()
+    model.transcribe.return_value = (
+        [],
+        SimpleNamespace(language="en"),
+    )
+
+    constructor = MagicMock(return_value=model)
+    fake_module = SimpleNamespace(WhisperModel=constructor)
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+
+    _local_transcribe(b"first audio", "test.wav")
+    _local_transcribe(b"second audio", "test.wav")
+
+    assert constructor.call_count == 1
+    assert model.transcribe.call_count == 2
+
+
+def test_local_temp_file_cleanup_success(monkeypatch):
+    paths = []
+
+    def fake_transcribe(filename):
+        path = Path(filename)
+        paths.append(path)
+
+        assert path.exists()
+        assert path.read_bytes() == b"fake audio"
+        assert path.suffix == ".wav"
+
+        return (
+            iter([SimpleNamespace(text="Hello", avg_logprob=-0.2)]),
+            SimpleNamespace(language="en"),
+        )
+
+    model = MagicMock()
+    model.transcribe.side_effect = fake_transcribe
+
+    fake_module = SimpleNamespace(WhisperModel=MagicMock(return_value=model))
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+
+    result = _local_transcribe(b"fake audio", "test.wav")
+
+    assert result.text == "Hello"
+    assert len(paths) == 1
+    assert not paths[0].exists()
+
+
+def test_local_temp_file_cleanup_failure(monkeypatch):
+    paths = []
+
+    def fake_transcribe(filename):
+        path = Path(filename)
+        paths.append(path)
+
+        assert path.exists()
+        raise RuntimeError("Transcription failed")
+
+    model = MagicMock()
+    model.transcribe.side_effect = fake_transcribe
+
+    fake_module = SimpleNamespace(WhisperModel=MagicMock(return_value=model))
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+
+    with pytest.raises(RuntimeError, match="Transcription failed"):
+        _local_transcribe(b"fake audio", "test.wav")
+
+    assert len(paths) == 1
+    assert not paths[0].exists()
