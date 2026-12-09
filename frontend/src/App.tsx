@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChatList } from "./components/ChatList";
@@ -44,7 +44,6 @@ export default function App() {
       const response = await voiceMutation.mutateAsync(audio);
 
       if (requestId.current !== currentRequestId) return;
-      setSessionId(response.session_id);
 
       addMessage({
         role: "user",
@@ -110,10 +109,7 @@ export default function App() {
     }
   }
 
-  function submitText(
-    message: string,
-    requestSessionId: string | null = sessionId,
-  ) {
+  function submitText(message: string) {
     const trimmedMessage = message.trim();
 
     if (!trimmedMessage || loading) return;
@@ -129,7 +125,7 @@ export default function App() {
     void run(async (currentRequestId) => {
       const response = await chatMutation.mutateAsync({
         message: trimmedMessage,
-        session_id: requestSessionId,
+        session_id: sessionId,
       });
 
       if (requestId.current !== currentRequestId) return;
@@ -190,8 +186,7 @@ export default function App() {
             type="button"
             variant="outline"
             onClick={handleClear}
-            className="shrink-0 rounded-xl border border-slate-300 !bg-white !text-slate-700 px-4 py-2 hover:!bg-slate-100"
-            style={{ color: "#334155", backgroundColor: "#ffffff" }}
+            className="shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2 text-slate-700 hover:bg-slate-100"
           >
             Clear
           </Button>

@@ -43,7 +43,7 @@ export type NewChatMessage =
 
 interface ChatMessageProps {
   message: ChatMessageData;
-  onEditSubmit: (text: string, sessionId?: string | null) => void;
+  onEditSubmit: (text: string) => void;
   disabled?: boolean;
 }
 
@@ -65,8 +65,8 @@ export function ChatMessage({
     );
   }
 
-  function handleEdit(message: Extract<ChatMessageData, { role: "user" }>) {
-    if (message.source !== "voice") return;
+  function handleEdit() {
+    if (message.role !== "user" || message.source !== "voice") return;
 
     setDraft(message.text);
     setEditing(true);
@@ -89,7 +89,7 @@ export function ChatMessage({
       return;
     }
 
-    onEditSubmit(trimmedText, message.session_id ?? undefined);
+    onEditSubmit(trimmedText);
     setEditing(false);
     setDraft("");
   }
@@ -140,7 +140,7 @@ export function ChatMessage({
                   variant="outline"
                   aria-label="Edit voice transcript"
                   disabled={disabled}
-                  onClick={() => handleEdit(message)}
+                  onClick={handleEdit}
                   className="h-8 border-white/50 bg-transparent text-white hover:bg-white/10 hover:text-white"
                 >
                   Edit

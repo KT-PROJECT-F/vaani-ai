@@ -6,7 +6,7 @@ interface ChatListProps {
   messages: ChatMessageData[];
   loading: boolean;
   emptyState: ReactNode;
-  onEditSubmit: (text: string, sessionId?: string | null) => void;
+  onEditSubmit: (text: string) => void;
 }
 
 export function ChatList({
