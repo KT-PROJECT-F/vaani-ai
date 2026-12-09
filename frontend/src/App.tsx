@@ -49,7 +49,6 @@ export default function App() {
         role: "user",
         text: response.transcript,
         source: "voice",
-        session_id: response.session_id,
       });
 
       addMessage({

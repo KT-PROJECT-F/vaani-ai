@@ -10,7 +10,6 @@ export type ChatMessageData =
       role: "user";
       text: string;
       source: "voice";
-      session_id: string | null;
     }
   | {
       id: number;
@@ -29,7 +28,6 @@ export type NewChatMessage =
       role: "user";
       text: string;
       source: "voice";
-      session_id: string | null;
     }
   | {
       role: "user";

@@ -1,18 +1,14 @@
 import base64
 import logging
 import time
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.agent.graph import run_agent
 from app.api.ratelimit import limiter
 from app.api.v1.chat import to_chat_out
 from app.core.config import get_settings
-from app.db.models import ChatSession
-from app.db.session import get_db
 from app.schemas.api import VoiceOut
 from app.voice.stt import STTUnavailableError, transcribe
 from app.voice.tts import synthesize
@@ -25,12 +21,7 @@ logger = logging.getLogger(__name__)
 
 @router.post("/voice", response_model=VoiceOut)
 @limiter.limit(settings.voice_rate_limit)
-async def voice(
-    request: Request,
-    response: Response,
-    file: UploadFile,
-    db: Annotated[Session, Depends(get_db)],
-) -> VoiceOut:
+async def voice(request: Request, response: Response, file: UploadFile) -> VoiceOut:
     total_start = time.perf_counter()
 
     content_type = (file.content_type or "").lower().partition(";")[0].strip()
@@ -62,12 +53,6 @@ async def voice(
     tts_start = time.perf_counter()
     audio_reply = await synthesize(out.reply, out.language)
     tts_ms = round((time.perf_counter() - tts_start) * 1000, 2)
-
-    chat_session = ChatSession(language=out.language)
-    db.add(chat_session)
-    db.commit()
-    db.refresh(chat_session)
-    out = out.model_copy(update={"session_id": chat_session.id})
 
     reply_audio_base64 = base64.b64encode(audio_reply).decode() if audio_reply else None
 
