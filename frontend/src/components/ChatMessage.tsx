@@ -1,5 +1,7 @@
-
+import { useState } from "react";
 import type { ChatResponse } from "../api/types";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { ResultCard } from "./ResultCard";
 
 export type ChatMessageData =
@@ -7,6 +9,13 @@ export type ChatMessageData =
       id: number;
       role: "user";
       text: string;
+      source: "voice";
+    }
+  | {
+      id: number;
+      role: "user";
+      text: string;
+      source: "text";
     }
   | {
       id: number;
@@ -18,6 +27,12 @@ export type NewChatMessage =
   | {
       role: "user";
       text: string;
+      source: "voice";
+    }
+  | {
+      role: "user";
+      text: string;
+      source: "text";
     }
   | {
       role: "assistant";
@@ -26,9 +41,18 @@ export type NewChatMessage =
 
 interface ChatMessageProps {
   message: ChatMessageData;
+  onEditSubmit: (text: string) => void;
+  disabled?: boolean;
 }
 
-export function ChatMessage({ message }: ChatMessageProps) {
+export function ChatMessage({
+  message,
+  onEditSubmit,
+  disabled = false,
+}: ChatMessageProps) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
   if (message.role === "assistant") {
     return (
       <div className="flex w-full justify-start">
@@ -39,10 +63,90 @@ export function ChatMessage({ message }: ChatMessageProps) {
     );
   }
 
+  function handleEdit() {
+    if (message.role !== "user" || message.source !== "voice") return;
+
+    setDraft(message.text);
+    setEditing(true);
+  }
+
+  function handleCancel() {
+    setDraft("");
+    setEditing(false);
+  }
+
+  function handleSend() {
+    const trimmedText = draft.trim();
+
+    if (
+      !trimmedText ||
+      disabled ||
+      message.role !== "user" ||
+      message.source !== "voice"
+    ) {
+      return;
+    }
+
+    onEditSubmit(trimmedText);
+    setEditing(false);
+    setDraft("");
+  }
+
   return (
     <div className="flex w-full justify-end">
       <div className="max-w-[85%] rounded-2xl bg-indigo-600 p-3 text-white">
-        <p className="whitespace-pre-wrap break-words">{message.text}</p>
+        {editing ? (
+          <div className="flex min-w-0 flex-col gap-2">
+            <Textarea
+              aria-label="Edit voice transcript"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              disabled={disabled}
+              className="min-w-0 bg-white text-slate-900"
+            />
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                aria-label="Cancel transcript edit"
+                disabled={disabled}
+                onClick={handleCancel}
+                className="h-9 shrink-0 rounded-xl border border-slate-300 !bg-white !text-slate-700 px-4 py-2 hover:!bg-slate-100"
+              >
+                Cancel
+              </Button>
+
+              <Button
+                type="button"
+                aria-label="Send edited transcript"
+                disabled={disabled || !draft.trim()}
+                onClick={handleSend}
+              >
+                Send
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="whitespace-pre-wrap break-words">{message.text}</p>
+
+            {message.source === "voice" && (
+              <div className="mt-2 flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label="Edit voice transcript"
+                  disabled={disabled}
+                  onClick={handleEdit}
+                  className="h-8 border-white/50 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                >
+                  Edit
+                </Button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
