@@ -18,16 +18,8 @@ export function ProviderList({
     city ?? "",
   );
 
-  if (!isValidRequest) {
+  if (!isValidRequest || isError) {
     return null;
-  }
-
-  if (isError) {
-    return (
-      <p className="mt-4 text-sm text-red-600">
-        Unable to load providers. Please try again later.
-      </p>
-    );
   }
 
   if (isLoading) {
