@@ -255,3 +255,39 @@ def test_malformed_json_uses_next_provider(
     assert isinstance(result, ServiceRequest)
     assert result.service == "electrician"
     assert result.city == "Hyderabad"
+
+
+@pytest.mark.parametrize(
+    "failed_generation",
+    [
+        '["plumber","electrician"]',
+        "null",
+    ],
+)
+def test_non_dict_recovered_json_uses_next_provider(
+    monkeypatch: pytest.MonkeyPatch,
+    failed_generation: str,
+) -> None:
+    groq = FakeModel(error=make_groq_error(failed_generation))
+
+    gemini = FakeModel(
+        result=ServiceRequest(
+            service="electrician",
+            city="Hyderabad",
+        )
+    )
+
+    monkeypatch.setattr(
+        "app.llm.router.get_chat_models",
+        lambda kind="fast": [groq, gemini],
+    )
+
+    result = invoke_structured(
+        ServiceRequest,
+        "system prompt",
+        "Need an electrician",
+    )
+
+    assert isinstance(result, ServiceRequest)
+    assert result.service == "electrician"
+    assert result.city == "Hyderabad"

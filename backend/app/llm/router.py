@@ -64,6 +64,7 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
 
 def _recover_tool_use_output(exc: Exception, schema: type[Any]) -> Any | None:
     """Recover and validate generated JSON from a Groq tool-use error.
+
     Only Groq SDK errors carry `.body`; any other exception returns None.
     """
     body = getattr(exc, "body", None)
@@ -99,15 +100,14 @@ def _recover_tool_use_output(exc: Exception, schema: type[Any]) -> Any | None:
     except json.JSONDecodeError:
         return None
 
+    # Check the parsed JSON type before calling dictionary methods.
+    if not isinstance(generated, dict):
+        return None
+
     # Unwrap tool-call arguments, regardless of the tool name.
-    # Examples: {"name": "json", "arguments": {...}}
-    #           {"name": "serviceRequest", "arguments": {...}}
     arguments = generated.get("arguments")
     if isinstance(arguments, dict):
         generated = arguments
-
-    if not isinstance(generated, dict):
-        return None
 
     try:
         return schema.model_validate(generated)
