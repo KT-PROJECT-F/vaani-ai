@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     tts_voice_te: str = "te-IN-ShrutiNeural"
     tts_voice_hi: str = "hi-IN-SwaraNeural"
     tts_voice_en: str = "en-IN-NeerjaNeural"
+    tts_timeout_seconds: float = 10.0
 
     # Observability
     langfuse_public_key: str = ""
