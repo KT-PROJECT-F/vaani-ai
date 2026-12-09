@@ -45,9 +45,10 @@ export async function sendVoice(audio: Blob): Promise<VoiceResponse> {
 export async function getProviders(
   service: string,
   city: string,
+  limit = 3,
 ): Promise<Provider[]> {
   const { data } = await api.get<Provider[]>("/providers", {
-    params: { service, city },
+    params: { service, city, limit },
   });
   return data;
 }

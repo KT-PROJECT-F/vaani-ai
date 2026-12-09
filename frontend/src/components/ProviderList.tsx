@@ -18,8 +18,16 @@ export function ProviderList({
     city ?? "",
   );
 
-  if (!isValidRequest || isError) {
+  if (!isValidRequest) {
     return null;
+  }
+
+  if (isError) {
+    return (
+      <p className="mt-4 text-sm text-red-600">
+        Unable to load providers. Please try again later.
+      </p>
+    );
   }
 
   if (isLoading) {
@@ -45,7 +53,7 @@ export function ProviderList({
       </h3>
 
       <div className="space-y-3">
-        {data.slice(0, 3).map((provider) => (
+        {data.map((provider) => (
           <div
             key={provider.id}
             className="rounded-lg border border-slate-200 p-3"
@@ -62,7 +70,7 @@ export function ProviderList({
               </div>
 
               <span className="whitespace-nowrap text-sm font-medium text-amber-600">
-                 {"★"} {provider.rating.toFixed(1)}
+                {"★"} {provider.rating.toFixed(1)}
               </span>
             </div>
 

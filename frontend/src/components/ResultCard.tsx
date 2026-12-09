@@ -89,7 +89,6 @@ export function ResultCard({
           <h3 className="mb-2 font-bold text-red-800">
             Safety first
           </h3>
-
           <ul className="list-disc space-y-1 pl-5 text-sm text-red-700">
             {result.safety_steps.map((step, index) => (
               <li key={index}>{step}</li>
@@ -103,7 +102,6 @@ export function ResultCard({
         {result.reply}
       </p>
 
-      {/* Replay Audio Button */}
       {replyAudioBase64 && (
         <Button
           type="button"
@@ -117,7 +115,6 @@ export function ResultCard({
         </Button>
       )}
 
-      {/* Request Details */}
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
         <Field
           label="Service"
@@ -141,7 +138,6 @@ export function ResultCard({
 
         <div>
           <dt className="text-slate-500">Urgency</dt>
-
           <dd>
             <span
               className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -161,12 +157,10 @@ export function ResultCard({
         )}
       </dl>
 
-      {/* Detected Language */}
       <p className="mt-3 text-xs text-slate-400">
         Detected language: {result.language}
       </p>
 
-      {/* Matching Providers */}
       <ProviderList
         service={r.service}
         city={r.city}
