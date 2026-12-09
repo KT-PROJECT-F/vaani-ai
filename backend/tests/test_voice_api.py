@@ -1,12 +1,16 @@
 import logging
 from unittest.mock import AsyncMock, Mock
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.agent.schemas import ServiceRequest
+from app.api.v1 import chat as chat_module
 from app.api.v1 import voice as voice_module
 from app.core.config import Settings
+from app.db.models import ChatSession
 from app.voice.stt import Transcript
 
 
@@ -16,6 +20,7 @@ from app.voice.stt import Transcript
 )
 def test_voice_returns_latency_timings(
     client: TestClient,
+    db_session_factory: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     content_type: str,
@@ -68,6 +73,14 @@ def test_voice_returns_latency_timings(
     assert body["stt_provider"] == "groq-whisper"
     assert body["transcript"] == "Need an electrician in Guntur"
     assert body["reply_audio_base64"] is not None
+    assert body["session_id"] is not None
+
+    session_id = UUID(body["session_id"])
+    with db_session_factory() as db:
+        chat_session = db.get(ChatSession, session_id)
+
+    assert chat_session is not None
+    assert chat_session.language == "en"
 
     mock_stt.assert_awaited_once()
     mock_agent.assert_called_once()
@@ -84,6 +97,31 @@ def test_voice_returns_latency_timings(
     assert record.agent_ms == timings["agent"]
     assert record.tts_ms == timings["tts"]
     assert record.total_ms == timings["total"]
+
+    mock_chat_agent = Mock(
+        return_value={
+            "reply": "I can help you find an electrician.",
+            "language": "en",
+            "request": ServiceRequest(
+                service="electrician",
+                city="Guntur",
+            ),
+            "safety_steps": [],
+        }
+    )
+    monkeypatch.setattr(chat_module, "run_agent", mock_chat_agent)
+
+    resend_response = client.post(
+        "/api/v1/chat",
+        json={
+            "message": "Need an electrician in Guntur",
+            "session_id": body["session_id"],
+        },
+    )
+
+    assert resend_response.status_code == 200
+    assert resend_response.json()["session_id"] == body["session_id"]
+    mock_chat_agent.assert_called_once_with("Need an electrician in Guntur")
 
 
 def test_voice_rejects_non_audio_before_transcription(
