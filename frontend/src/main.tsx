@@ -1,3 +1,4 @@
+
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
@@ -8,6 +9,7 @@ import {
 import axios from "axios";
 import App from "./App";
 import AdminPage from "./pages/AdminPage";
+import ProvidersPage from "./pages/ProvidersPage";
 import NotFound from "./pages/NotFound";
 import "./index.css";
 
@@ -50,6 +52,7 @@ createRoot(document.getElementById("root")!).render(
         <Routes>
           <Route path="/" element={<App />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/providers" element={<ProvidersPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
