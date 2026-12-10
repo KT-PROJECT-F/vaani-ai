@@ -14,6 +14,7 @@ import sys
 import time
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
@@ -27,19 +28,47 @@ FIELDS = ["service", "urgency", "city", "area", "time_window"]
 MAX_RETRIES = 3
 
 
-def is_rate_limit_error(exc: Exception) -> bool:
-    """Check an exception and its causes for rate-limit errors."""
-    current: BaseException | None = exc
+@dataclass(frozen=True)
+class ExtractionResult:
+    """Named result returned by the extraction retry handler."""
+
+    result: ServiceRequest | None
+    retries: int
+    failed: bool
+    daily_limit: bool
+
+
+def _exception_tree(exc: BaseException):
+    """Yield an exception and all nested or chained exceptions."""
+    pending = [exc]
     seen: set[int] = set()
 
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
+    while pending:
+        current = pending.pop()
 
+        if id(current) in seen:
+            continue
+
+        seen.add(id(current))
+        yield current
+
+        if isinstance(current, BaseExceptionGroup):
+            pending.extend(current.exceptions)
+
+        if current.__cause__ is not None:
+            pending.append(current.__cause__)
+        elif current.__context__ is not None:
+            pending.append(current.__context__)
+
+
+def is_rate_limit_error(exc: Exception) -> bool:
+    """Check nested and chained exceptions for rate-limit errors."""
+    for current in _exception_tree(exc):
         status_code = getattr(current, "status_code", None)
         response = getattr(current, "response", None)
         response_status = getattr(response, "status_code", None)
-
         message = str(current).casefold()
+
         if (
             status_code == 429
             or response_status == 429
@@ -49,18 +78,12 @@ def is_rate_limit_error(exc: Exception) -> bool:
         ):
             return True
 
-        current = current.__cause__ or current.__context__
-
     return False
 
 
 def is_daily_limit_error(exc: Exception) -> bool:
-    """Check an exception and its causes for daily token-limit errors."""
-    current: BaseException | None = exc
-    seen: set[int] = set()
-
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
+    """Check nested and chained exceptions for daily token-limit errors."""
+    for current in _exception_tree(exc):
         message = str(current).casefold().replace("_", " ")
 
         if (
@@ -69,7 +92,6 @@ def is_daily_limit_error(exc: Exception) -> bool:
             and is_rate_limit_error(current)
         ):
             return True
-        current = current.__cause__ or current.__context__
 
     return False
 
@@ -79,25 +101,40 @@ def extract_with_retries(
     text: str,
     case_id: str,
     sleep: Callable[[float], None] | None = None,
-) -> tuple[ServiceRequest | None, int, bool, bool]:
+) -> ExtractionResult:
     """Retry per-minute rate limits and identify daily-limit exhaustion."""
     sleep = sleep or time.sleep
     retries = 0
 
     while True:
         try:
-            return extract(text), retries, False, False
+            return ExtractionResult(
+                result=extract(text),
+                retries=retries,
+                failed=False,
+                daily_limit=False,
+            )
         except Exception as exc:  # noqa: BLE001
             if is_daily_limit_error(exc):
                 print(
                     f"WARNING {case_id}: Groq daily token limit exhausted; "
                     "skipping further LLM calls."
                 )
-                return None, retries, True, True
+                return ExtractionResult(
+                    result=None,
+                    retries=retries,
+                    failed=True,
+                    daily_limit=True,
+                )
 
             if not is_rate_limit_error(exc) or retries >= MAX_RETRIES:
                 print(f"WARNING {case_id}: LLM extraction failed ({exc})")
-                return None, retries, True, False
+                return ExtractionResult(
+                    result=None,
+                    retries=retries,
+                    failed=True,
+                    daily_limit=False,
+                )
 
             retries += 1
             wait = 2 ** (retries - 1)
@@ -145,16 +182,24 @@ def main() -> int:
         if mode == "llm":
             if daily_limit_reached:
                 # The daily quota is exhausted; skip all further LLM calls.
-                result = None
-                retries = 0
-                failed = True
-                daily_limited = False
+                extraction = ExtractionResult(
+                    result=None,
+                    retries=0,
+                    failed=True,
+                    daily_limit=False,
+                )
             else:
-                result, retries, failed, daily_limited = extract_with_retries(
-                    extract, case["text"], case["id"]
+                extraction = extract_with_retries(
+                    extract,
+                    case["text"],
+                    case["id"],
                 )
 
-            if daily_limited:
+            result = extraction.result
+            retries = extraction.retries
+            failed = extraction.failed
+
+            if extraction.daily_limit:
                 daily_limit_reached = True
 
             total_retries += retries
