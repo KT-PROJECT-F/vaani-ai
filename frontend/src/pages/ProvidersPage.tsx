@@ -1,27 +1,9 @@
-
 import { useState } from "react";
 import { useProviders } from "../hooks/useProviders";
-
-const services = [
-  "plumber",
-  "electrician",
-  "water_tanker",
-  "ac_repair",
-  "carpenter",
-  "house_cleaning",
-  "pest_control",
-  "appliance_repair",
-  "ro_service",
-  "painter",
-];
-
-const cities = [
-  "Hyderabad",
-  "Vijayawada",
-  "Guntur",
-  "Visakhapatnam",
-  "Tirupati",
-];
+import {
+  SUPPORTED_SERVICES,
+  SUPPORTED_CITIES,
+} from "../constants/businessRules";
 
 function ProvidersPage() {
   const [service, setService] = useState("");
@@ -31,7 +13,7 @@ function ProvidersPage() {
     data: providers,
     isLoading,
     isError,
-  } = useProviders(service, city);
+  } = useProviders(service, city, 50);
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8">
@@ -60,7 +42,7 @@ function ProvidersPage() {
           >
             <option value="">Choose a service</option>
 
-            {services.map((item) => (
+            {SUPPORTED_SERVICES.map((item) => (
               <option key={item} value={item}>
                 {item.replaceAll("_", " ").replace(/\b\w/g, (char) =>
                   char.toUpperCase()
@@ -86,7 +68,7 @@ function ProvidersPage() {
           >
             <option value="">Choose a city</option>
 
-            {cities.map((item) => (
+            {SUPPORTED_CITIES.map((item) => (
               <option key={item} value={item}>
                 {item}
               </option>
