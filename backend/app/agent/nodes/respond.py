@@ -25,6 +25,12 @@ TEMPLATES: dict[str, dict[str, str]] = {
     },
 }
 
+SAFETY_HEADERS: dict[str, str] = {
+    "en": "Safety first:",
+    "te": "ముందుగా భద్రత:",
+    "hi": "सबसे पहले सुरक्षा:",
+}
+
 
 def _templates_for(language: Language) -> dict[str, str]:
     # Mixed (romanized) messages get English replies for now.
@@ -32,7 +38,8 @@ def _templates_for(language: Language) -> dict[str, str]:
 
 
 def respond_node(state: AgentState) -> AgentState:
-    t = _templates_for(state.get("language", "en"))
+    language = state.get("language") or "en"
+    t = _templates_for(language)
     request = state["request"]
     missing = request.missing_fields()
 
@@ -49,5 +56,7 @@ def respond_node(state: AgentState) -> AgentState:
 
     steps = state.get("safety_steps") or []
     if steps:
-        reply = "\n".join(["Safety first:", *[f"- {s}" for s in steps], "", reply])
+        header = SAFETY_HEADERS.get(language, SAFETY_HEADERS["en"])
+        reply = "\n".join([header, *[f"- {s}" for s in steps], "", reply])
+
     return {"reply": reply}
