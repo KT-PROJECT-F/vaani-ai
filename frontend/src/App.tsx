@@ -49,6 +49,8 @@ export default function App() {
         role: "user",
         text: response.transcript,
         source: "voice",
+        stt_confidence: response.stt_confidence,
+        stt_language: response.stt_language,
       });
 
       addMessage({
