@@ -17,7 +17,17 @@ Extractor = Callable[[str], ServiceRequest]
 
 # Order matters: more specific services first.
 SERVICE_KEYWORDS: list[tuple[ServiceType, list[str]]] = [
-    ("water_tanker", ["tanker", "paani nahi", "water not coming", "ట్యాంకర్"]),
+    (
+        "water_tanker",
+        [
+            "tanker",
+            "paani nahi",
+            "water not coming",
+            "ట్యాంకర్",
+            "నీటి ట్యాంకర్",
+            "पानी का टैंकर",
+        ],
+    ),
     (
         "electrician",
         [
@@ -31,17 +41,103 @@ SERVICE_KEYWORDS: list[tuple[ServiceType, list[str]]] = [
             "కరెంట్",
             "ఎలక్ట్రీషియన్",
             "बिजली",
+            "बिजली मिस्त्री",
         ],
     ),
-    ("plumber", ["plumber", "leak", "sink", "tap", "pipe", "drain", "ప్లంబర్", "नल"]),
-    ("ac_repair", ["ac", "air conditioner", "not cooling", "ఏసీ"]),
-    ("carpenter", ["carpenter", "door", "furniture", "wood"]),
-    ("house_cleaning", ["cleaning", "deep clean", "maid"]),
-    ("pest_control", ["pest", "cockroach", "termite", "rats", "mosquito"]),
-    ("appliance_repair", ["washing machine", "fridge", "refrigerator", "microwave"]),
-    ("ro_service", ["ro", "purifier", "water filter"]),
-    ("painter", ["paint", "painter", "wall colour", "wall color"]),
+    (
+        "plumber",
+        [
+            "plumber",
+            "leak",
+            "sink",
+            "tap",
+            "pipe",
+            "drain",
+            "ప్లంబర్",
+            "నళం",
+            "प्लंबर",
+            "नलसाज",
+        ],
+    ),
+    (
+        "ac_repair",
+        [
+            "ac",
+            "air conditioner",
+            "not cooling",
+            "ఏసీ",
+            "ఏసీ మరమ్మత్తు",
+            "एसी",
+            "एसी मरम्मत",
+        ],
+    ),
+    (
+        "carpenter",
+        [
+            "carpenter",
+            "door",
+            "furniture",
+            "wood",
+            "వడ్రంగి",
+            "बढ़ई",
+        ],
+    ),
+    (
+        "house_cleaning",
+        [
+            "cleaning",
+            "deep clean",
+            "maid",
+            "ఇంటి శుభ్రత",
+            "घर की सफाई",
+        ],
+    ),
+    (
+        "pest_control",
+        [
+            "pest",
+            "cockroach",
+            "termite",
+            "rats",
+            "mosquito",
+            "కీటక నియంత్రణ",
+            "कीट नियंत्रण",
+        ],
+    ),
+    (
+        "appliance_repair",
+        [
+            "washing machine",
+            "fridge",
+            "refrigerator",
+            "microwave",
+            "గృహోపకరణాల మరమ్మత్తు",
+            "घरेलू उपकरण मरम्मत",
+        ],
+    ),
+    (
+        "ro_service",
+        [
+            "ro",
+            "purifier",
+            "water filter",
+            "ఆర్వో సేవ",
+            "आरओ सेवा",
+        ],
+    ),
+    (
+        "painter",
+        [
+            "paint",
+            "painter",
+            "wall colour",
+            "wall color",
+            "రంగుల పని",
+            "रंगाई-पुताई",
+        ],
+    ),
 ]
+
 
 CITY_KEYWORDS: dict[str, list[str]] = {
     "Hyderabad": ["hyderabad", "హైదరాబాద్", "हैदराबाद"],
