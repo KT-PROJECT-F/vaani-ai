@@ -5,7 +5,7 @@ Run from the backend folder:
     [--max-fallback-ratio 0.2] [--json ../evals/results.json]
 
 Uses the configured LLM extractor when available, otherwise rule-based extraction.
-Rate-limit errors are retried before falling back to rule-based extraction.
+Rate-limit errors are retried unless the daily token limit is exhausted.
 """
 
 import argparse
@@ -54,23 +54,50 @@ def is_rate_limit_error(exc: Exception) -> bool:
     return False
 
 
+def is_daily_limit_error(exc: Exception) -> bool:
+    """Check an exception and its causes for daily token-limit errors."""
+    current: BaseException | None = exc
+    seen: set[int] = set()
+
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        message = str(current).casefold().replace("_", " ")
+
+        if (
+            "tokens per day" in message
+            and isinstance(current, Exception)
+            and is_rate_limit_error(current)
+        ):
+            return True
+        current = current.__cause__ or current.__context__
+
+    return False
+
+
 def extract_with_retries(
     extract: Callable[[str], ServiceRequest],
     text: str,
     case_id: str,
     sleep: Callable[[float], None] | None = None,
-) -> tuple[ServiceRequest | None, int, bool]:
-    """Retry rate-limit errors, then report failure for rule-based fallback."""
+) -> tuple[ServiceRequest | None, int, bool, bool]:
+    """Retry per-minute rate limits and identify daily-limit exhaustion."""
     sleep = sleep or time.sleep
     retries = 0
 
     while True:
         try:
-            return extract(text), retries, False
+            return extract(text), retries, False, False
         except Exception as exc:  # noqa: BLE001
+            if is_daily_limit_error(exc):
+                print(
+                    f"WARNING {case_id}: Groq daily token limit exhausted; "
+                    "skipping further LLM calls."
+                )
+                return None, retries, True, True
+
             if not is_rate_limit_error(exc) or retries >= MAX_RETRIES:
                 print(f"WARNING {case_id}: LLM extraction failed ({exc})")
-                return None, retries, True
+                return None, retries, True, False
 
             retries += 1
             wait = 2 ** (retries - 1)
@@ -112,10 +139,24 @@ def main() -> int:
     fallbacks = 0
     retried_cases = 0
     total_retries = 0
+    daily_limit_reached = False
 
     for index, case in enumerate(cases):
         if mode == "llm":
-            result, retries, failed = extract_with_retries(extract, case["text"], case["id"])
+            if daily_limit_reached:
+                # The daily quota is exhausted; skip all further LLM calls.
+                result = None
+                retries = 0
+                failed = True
+                daily_limited = False
+            else:
+                result, retries, failed, daily_limited = extract_with_retries(
+                    extract, case["text"], case["id"]
+                )
+
+            if daily_limited:
+                daily_limit_reached = True
+
             total_retries += retries
             retried_cases += retries > 0
 
@@ -147,7 +188,7 @@ def main() -> int:
             if not ok:
                 failures.append(f"{case['id']}: {field} expected={expected!r} got={actual!r}")
 
-        if mode == "llm" and index < len(cases) - 1 and args.delay:
+        if mode == "llm" and not daily_limit_reached and index < len(cases) - 1 and args.delay:
             time.sleep(args.delay)
 
     total = sum(field in case["expected"] for case in cases for field in FIELDS)
@@ -159,6 +200,7 @@ def main() -> int:
     print(f"  Total retry attempts:    {total_retries}")
     print(f"  Fallback cases:          {fallbacks}/{len(cases)}")
     print(f"  Fallback ratio:          {fallback_ratio:.1%}")
+    print(f"  Groq daily limit hit:    {'yes' if daily_limit_reached else 'no'}")
 
     for field in FIELDS:
         field_total = sum(field in case["expected"] for case in cases)
@@ -184,6 +226,8 @@ def main() -> int:
             "mode": mode,
             "case_count": len(cases),
             "overall_accuracy": overall,
+            "daily_limit_reached": daily_limit_reached,
+            "fallback_cases": fallbacks,
             "languages": {
                 lang: {
                     field: {
