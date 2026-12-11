@@ -28,7 +28,22 @@ HAZARDS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
         },
     ),
     "electric": (
-        ["spark", "shock", "smoke", "fire", "షాక్"],
+        [
+            "spark",
+            "shock",
+            "smoke",
+            "fire",
+            "షాక్",
+            "నిప్పురవ్వలు",
+            "పొగ",
+            "మంట",
+            "చిచ్చు",
+            "चिंगारी",
+            "झटका",
+            "धुआँ",
+            "आग",
+            "लपट",
+        ],
         {
             "en": [
                 "Switch off the main power supply if it is safe to reach.",

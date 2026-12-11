@@ -13,6 +13,10 @@ from app.agent.schemas import ServiceRequest
         ("electric", "en", "spark"),
         ("electric", "te", "షాక్"),
         ("electric", "hi", "shock लगा"),
+        ("electric", "te", "స్విచ్ బోర్డు దగ్గర నిప్పురవ్వలు వస్తున్నాయి"),
+        ("electric", "te", "వైర్ తాకినప్పుడు షాక్ కొట్టింది"),
+        ("electric", "hi", "स्विच बोर्ड से चिंगारी निकल रही है"),
+        ("electric", "hi", "खुले तार से बिजली का झटका लगा"),
     ],
 )
 def test_safety_steps_match_language(hazard: str, language: str, message: str) -> None:
@@ -78,3 +82,23 @@ def test_missing_translation_falls_back_to_english(
 def test_emergency_numbers_in_all_translations(hazard: str, language: str, number: str) -> None:
     steps = HAZARDS[hazard][1][language]
     assert any(number in step for step in steps)
+
+
+@pytest.mark.parametrize(
+    "language,message",
+    [
+        ("te", "మా ఇంట్లో కరెంట్ రావడం లేదు"),
+        ("hi", "मेरे घर में बिजली नहीं आ रही है"),
+    ],
+)
+def test_ordinary_power_problem_does_not_trigger_safety(language: str, message: str) -> None:
+    result = safety_check_node(
+        {
+            "message": message,
+            "language": language,
+            "request": ServiceRequest(),
+        }
+    )
+
+    assert result["safety_steps"] == []
+    assert "request" not in result
