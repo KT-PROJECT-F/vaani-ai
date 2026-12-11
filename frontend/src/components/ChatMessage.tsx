@@ -1,8 +1,31 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import type { ChatResponse } from "../api/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ResultCard } from "./ResultCard";
+
+export const LOW_CONFIDENCE_HINT =
+  "Low speech confidence. Please check or edit this transcript.";
+
+function getLanguageLabel(language: string | null | undefined): string | null {
+  if (!language?.trim()) return null;
+
+  const normalized = language.trim().toLowerCase();
+
+  const languageNames: Record<string, string> = {
+    te: "Telugu",
+    telugu: "Telugu",
+    hi: "Hindi",
+    hindi: "Hindi",
+    en: "English",
+    english: "English",
+  };
+
+  return (
+    languageNames[normalized] ??
+    normalized.charAt(0).toUpperCase() + normalized.slice(1)
+  );
+}
 
 export type ChatMessageData =
   | {
@@ -96,6 +119,11 @@ export function ChatMessage({
     setDraft("");
   }
 
+  const languageLabel =
+    message.source === "voice"
+      ? getLanguageLabel(message.stt_language)
+      : null;
+
   return (
     <div className="flex w-full justify-end">
       <div className="max-w-[85%] rounded-2xl bg-indigo-600 p-3 text-white">
@@ -135,9 +163,9 @@ export function ChatMessage({
           <>
             <p className="whitespace-pre-wrap break-words">{message.text}</p>
 
-            {message.source === "voice" && message.stt_language && (
+            {languageLabel && (
               <p className="mt-2 text-xs text-indigo-100">
-                Language: {message.stt_language}
+                Language: {languageLabel}
               </p>
             )}
 
@@ -145,7 +173,7 @@ export function ChatMessage({
               message.stt_confidence != null &&
               message.stt_confidence < 0.6 && (
                 <p className="mt-2 text-xs text-amber-100">
-                  Low speech confidence. Please check or edit this transcript.
+                  {LOW_CONFIDENCE_HINT}
                 </p>
               )}
 

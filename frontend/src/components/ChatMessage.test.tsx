@@ -1,11 +1,8 @@
-import { cleanup, render, screen } from "@testing-library/react";
+﻿import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ChatMessage } from "./ChatMessage";
+import { ChatMessage, LOW_CONFIDENCE_HINT } from "./ChatMessage";
 
 afterEach(() => cleanup());
-
-const LOW_CONFIDENCE_HINT =
-  "Low speech confidence. Please check or edit this transcript.";
 
 describe("ChatMessage voice confidence hint", () => {
   it("shows the hint when confidence is below 0.6", () => {
@@ -62,24 +59,6 @@ describe("ChatMessage voice confidence hint", () => {
     expect(screen.queryByText(LOW_CONFIDENCE_HINT)).not.toBeInTheDocument();
   });
 
-  it("shows the detected language for voice messages", () => {
-    render(
-      <ChatMessage
-        message={{
-          id: 4,
-          role: "user",
-          source: "voice",
-          text: "Hello, I need help.",
-          stt_confidence: 0.85,
-          stt_language: "English",
-        }}
-        onEditSubmit={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("Language: English")).toBeInTheDocument();
-  });
-
   it("does not show the hint when confidence is exactly 0.6", () => {
     render(
       <ChatMessage
@@ -93,7 +72,7 @@ describe("ChatMessage voice confidence hint", () => {
         }}
         onEditSubmit={vi.fn()}
       />,
-      );
+    );
 
     expect(screen.queryByText(LOW_CONFIDENCE_HINT)).not.toBeInTheDocument();
   });
@@ -129,6 +108,83 @@ describe("ChatMessage voice confidence hint", () => {
       />,
     );
 
+    expect(screen.queryByText(LOW_CONFIDENCE_HINT)).not.toBeInTheDocument();
+  });
+});
+
+describe("ChatMessage language label", () => {
+  it.each([
+    ["te", "Telugu"],
+    ["telugu", "Telugu"],
+    ["hi", "Hindi"],
+    ["hindi", "Hindi"],
+    ["en", "English"],
+    ["english", "English"],
+  ])("displays %s as Language: %s", (language, expected) => {
+    render(
+      <ChatMessage
+        message={{
+          id: 8,
+          role: "user",
+          source: "voice",
+          text: "Hello",
+          stt_language: language,
+        }}
+        onEditSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(`Language: ${expected}`)).toBeInTheDocument();
+  });
+
+  it("capitalizes unknown language values", () => {
+    render(
+      <ChatMessage
+        message={{
+          id: 9,
+          role: "user",
+          source: "voice",
+          text: "Hello",
+          stt_language: "kannada",
+        }}
+        onEditSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Language: Kannada")).toBeInTheDocument();
+  });
+
+  it("does not show a language line when language is null", () => {
+    render(
+      <ChatMessage
+        message={{
+          id: 10,
+          role: "user",
+          source: "voice",
+          text: "Hello",
+          stt_language: null,
+        }}
+        onEditSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/^Language:/)).not.toBeInTheDocument();
+  });
+
+  it("does not show language or confidence hint for text messages", () => {
+    render(
+      <ChatMessage
+        message={{
+          id: 11,
+          role: "user",
+          source: "text",
+          text: "Hello",
+        }}
+        onEditSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/^Language:/)).not.toBeInTheDocument();
     expect(screen.queryByText(LOW_CONFIDENCE_HINT)).not.toBeInTheDocument();
   });
 });
