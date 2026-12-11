@@ -176,7 +176,22 @@ CITY_KEYWORDS: dict[str, list[str]] = {
     "Tirupati": ["tirupati", "తిరుపతి"],
 }
 
-EMERGENCY_WORDS = ["gas", "spark", "shock", "fire", "smoke", "flood", "గ్యాస్", "షాక్"]
+EMERGENCY_WORDS = [
+    "gas",
+    "spark",
+    "shock",
+    "fire",
+    "smoke",
+    "flood",
+    "గ్యాస్",
+    "షాక్",
+    "మంట",
+    "అగ్ని",
+    "పొగ",
+    "गैस",
+    "आग",
+    "धुआँ",
+]
 TODAY_WORDS = [
     "urgent",
     "today",

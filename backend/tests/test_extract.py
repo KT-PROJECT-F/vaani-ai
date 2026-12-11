@@ -87,12 +87,37 @@ def test_romanized_mixed_extraction() -> None:
     [
         "There is a gas leak in my kitchen",
         "Someone got current shock at home",
+        # Telugu emergencies
+        "గ్యాస్ లీక్ అవుతోంది",
+        "ఇంట్లో మంటలు చెలరేగాయి",
+        "ఇంట్లో పొగ నిండిపోయింది",
+        # Hindi emergencies
+        "घर में गैस लीक हो रही है",
+        "घर में आग लग गई है",
+        "कमरे में धुआँ भर गया है",
     ],
 )
 def test_emergency_urgency(message: str) -> None:
     result = rule_based_extract(message)
 
     assert result.urgency == "emergency"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        # Telugu normal requests
+        "మా ఇంట్లో కరెంట్ లేదు, ఎలక్ట్రీషియన్ కావాలి",
+        "మా ఇంట్లో కుళాయి లీక్ అవుతోంది, ప్లంబర్ కావాలి",
+        # Hindi normal requests
+        "घर में बिजली नहीं है, बिजली मिस्त्री चाहिए",
+        "नल टपक रहा है, प्लंबर चाहिए",
+    ],
+)
+def test_normal_requests_are_not_emergencies(message: str) -> None:
+    result = rule_based_extract(message)
+
+    assert result.urgency != "emergency"
 
 
 def test_very_long_input_does_not_crash() -> None:
