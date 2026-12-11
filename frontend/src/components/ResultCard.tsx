@@ -1,5 +1,8 @@
 
-import type { ChatResponse } from "../api/types";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { ChatResponse, VoiceResponse } from "../api/types";
+import { ProviderList } from "./ProviderList";
 
 const urgencyStyle: Record<string, string> = {
   emergency: "bg-red-100 text-red-800",
@@ -7,8 +10,61 @@ const urgencyStyle: Record<string, string> = {
   flexible: "bg-emerald-100 text-emerald-800",
 };
 
-export function ResultCard({ result, transcript }: { result: ChatResponse; transcript?: string }) {
+export function ResultCard({
+  result,
+  transcript,
+}: {
+  result: ChatResponse | VoiceResponse;
+  transcript?: string;
+}) {
   const r = result.request;
+  const replyAudioBase64 = "reply_audio_base64" in result ? result.reply_audio_base64 : undefined;
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+      audioRef.current = null;
+    };
+  }, []);
+
+  function toggleReplyAudio() {
+    if (isPlaying) {
+      audioRef.current?.pause();
+      if (audioRef.current) {
+        audioRef.current.currentTime = 0;
+      }
+      audioRef.current = null;
+      setIsPlaying(false);
+      return;
+    }
+
+    if (!replyAudioBase64) return;
+
+    const audio = new Audio(
+      `data:audio/mpeg;base64,${replyAudioBase64}`,
+    );
+
+    audioRef.current = audio;
+
+    audio.onended = () => {
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+        setIsPlaying(false);
+      }
+    };
+
+    setIsPlaying(true);
+
+    void audio.play().catch(() => {
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+        setIsPlaying(false);
+      }
+    });
+  }
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -24,10 +80,7 @@ export function ResultCard({ result, transcript }: { result: ChatResponse; trans
           role="alert"
           className="mb-4 rounded-lg border border-red-300 bg-red-50 p-4"
         >
-          <h3 className="mb-2 font-bold text-red-800">
-            Safety first
-          </h3>
-
+          <h3 className="mb-2 font-bold text-red-800">Safety first</h3>
           <ul className="list-disc space-y-1 pl-5 text-sm text-red-700">
             {result.safety_steps.map((step, index) => (
               <li key={index}>{step}</li>
@@ -41,6 +94,19 @@ export function ResultCard({ result, transcript }: { result: ChatResponse; trans
         {result.reply}
       </p>
 
+      {replyAudioBase64 && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-3"
+          onClick={toggleReplyAudio}
+          aria-label={isPlaying ? "Stop reply audio" : "Play reply audio"}
+        >
+          {isPlaying ? "Stop" : "Play reply"}
+        </Button>
+      )}
+
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
         <Field label="Service" value={r.service.replace("_", " ")} />
         <Field label="City" value={r.city ?? "?"} />
@@ -50,7 +116,9 @@ export function ResultCard({ result, transcript }: { result: ChatResponse; trans
         <div>
           <dt className="text-slate-500">Urgency</dt>
           <dd>
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${urgencyStyle[r.urgency]}`}>
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${urgencyStyle[r.urgency] ?? "bg-slate-100 text-slate-800"}`}
+            >
               {r.urgency}
             </span>
           </dd>
@@ -59,7 +127,7 @@ export function ResultCard({ result, transcript }: { result: ChatResponse; trans
         {result.price_range && (
           <Field
             label="Estimate"
-            value={`Rs ${result.price_range[0]} to ${result.price_range[1]}`}
+            value={`Rs ${result.price_range[0]} to Rs ${result.price_range[1]}`}
           />
         )}
       </dl>
@@ -67,6 +135,8 @@ export function ResultCard({ result, transcript }: { result: ChatResponse; trans
       <p className="mt-3 text-xs text-slate-400">
         Detected language: {result.language}
       </p>
+
+      <ProviderList service={r.service} city={r.city} />
     </div>
   );
 }

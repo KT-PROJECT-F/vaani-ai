@@ -14,6 +14,13 @@ run_evals = importlib.util.module_from_spec(SPEC)
 sys.modules["run_evals"] = run_evals
 SPEC.loader.exec_module(run_evals)
 
+GROQ_DAILY_LIMIT_MESSAGE = (
+    "Rate limit reached for model `openai/gpt-oss-20b` "
+    "in organization `org_test` service tier `on_demand` "
+    "on tokens per day (TPD): Limit 200000, "
+    "Used 198837, Requested 1852."
+)
+
 
 def make_result(**overrides: object) -> SimpleNamespace:
     values = {
@@ -66,16 +73,17 @@ def test_retries_rate_limit_then_succeeds() -> None:
             raise RuntimeError("429 rate limit exceeded")
         return make_result()
 
-    result, retries, failed = run_evals.extract_with_retries(
+    outcome = run_evals.extract_with_retries(
         fake_extract,
         "test request",
         "test-001",
         sleep=waits.append,
     )
 
-    assert result.service == "plumber"
-    assert retries == 1
-    assert failed is False
+    assert outcome.result.service == "plumber"
+    assert outcome.retries == 1
+    assert outcome.failed is False
+    assert outcome.daily_limit is False
     assert calls == 2
     assert waits == [1]
 
@@ -89,18 +97,53 @@ def test_falls_back_after_maximum_retries() -> None:
         calls += 1
         raise RuntimeError("429 rate limit exceeded")
 
-    result, retries, failed = run_evals.extract_with_retries(
+    outcome = run_evals.extract_with_retries(
         fake_extract,
         "test request",
         "test-002",
         sleep=waits.append,
     )
 
-    assert result is None
-    assert retries == run_evals.MAX_RETRIES
-    assert failed is True
+    assert outcome.result is None
+    assert outcome.retries == run_evals.MAX_RETRIES
+    assert outcome.failed is True
+    assert outcome.daily_limit is False
     assert calls == run_evals.MAX_RETRIES + 1
     assert waits == [1, 2, 4]
+
+
+def test_does_not_retry_daily_token_limit() -> None:
+    class DailyLimitError(RuntimeError):
+        status_code = 429
+
+    calls = 0
+    waits = []
+
+    def fake_extract(text: str) -> SimpleNamespace:
+        nonlocal calls
+        calls += 1
+
+        groq_error = DailyLimitError(GROQ_DAILY_LIMIT_MESSAGE)
+        gemini_error = RuntimeError("Gemini provider unavailable")
+
+        raise ExceptionGroup(
+            "All LLM providers failed",
+            [groq_error, gemini_error],
+        )
+
+    outcome = run_evals.extract_with_retries(
+        fake_extract,
+        "test request",
+        "test-daily-limit",
+        sleep=waits.append,
+    )
+
+    assert outcome.result is None
+    assert outcome.retries == 0
+    assert outcome.failed is True
+    assert outcome.daily_limit is True
+    assert calls == 1
+    assert waits == []
 
 
 def test_does_not_retry_non_rate_limit_error() -> None:
@@ -112,16 +155,17 @@ def test_does_not_retry_non_rate_limit_error() -> None:
         calls += 1
         raise ValueError("Invalid extraction response")
 
-    result, retries, failed = run_evals.extract_with_retries(
+    outcome = run_evals.extract_with_retries(
         fake_extract,
         "test request",
         "test-003",
         sleep=waits.append,
     )
 
-    assert result is None
-    assert retries == 0
-    assert failed is True
+    assert outcome.result is None
+    assert outcome.retries == 0
+    assert outcome.failed is True
+    assert outcome.daily_limit is False
     assert calls == 1
     assert waits == []
 
@@ -159,6 +203,60 @@ def test_main_fails_when_fallback_ratio_exceeds_limit(
     assert run_evals.main() == 1
 
 
+def test_main_skips_llm_after_daily_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_dataset(tmp_path, monkeypatch, count=3)
+
+    class DailyLimitError(RuntimeError):
+        status_code = 429
+
+    llm_calls = 0
+    fallback_calls = 0
+
+    def fake_extract(text: str) -> SimpleNamespace:
+        nonlocal llm_calls
+        llm_calls += 1
+
+        groq_error = DailyLimitError(GROQ_DAILY_LIMIT_MESSAGE)
+        gemini_error = RuntimeError("Gemini provider unavailable")
+
+        raise ExceptionGroup(
+            "All LLM providers failed",
+            [groq_error, gemini_error],
+        )
+
+    def fake_fallback(text: str) -> SimpleNamespace:
+        nonlocal fallback_calls
+        fallback_calls += 1
+        return make_result()
+
+    monkeypatch.setattr(run_evals, "make_structured_extractor", lambda: fake_extract)
+    monkeypatch.setattr(run_evals, "rule_based_extract", fake_fallback)
+    monkeypatch.setattr(run_evals.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_evals.py",
+            "--delay",
+            "1",
+            "--max-fallback-ratio",
+            "1",
+        ],
+    )
+
+    assert run_evals.main() == 0
+
+    output = capsys.readouterr().out
+
+    assert llm_calls == 1
+    assert fallback_calls == 3
+    assert "Groq daily limit hit:    yes" in output
+
+
 def test_rule_based_mode_ignores_fallback_threshold_and_does_not_delay(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -170,7 +268,11 @@ def test_rule_based_mode_ignores_fallback_threshold_and_does_not_delay(
     monkeypatch.setattr(run_evals, "make_structured_extractor", lambda: None)
     monkeypatch.setattr(run_evals, "rule_based_extract", lambda text: make_result())
     monkeypatch.setattr(run_evals.time, "sleep", waits.append)
-    monkeypatch.setattr(sys, "argv", ["run_evals.py", "--delay", "1", "--max-fallback-ratio", "0"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["run_evals.py", "--delay", "1", "--max-fallback-ratio", "0"],
+    )
 
     assert run_evals.main() == 0
     assert waits == []
@@ -267,3 +369,9 @@ def test_main_does_not_write_json_without_json_option(
 
     assert run_evals.main() == 0
     assert list(tmp_path.glob("*.json")) == []
+
+
+def test_does_not_detect_daily_limit_without_rate_limit() -> None:
+    error = RuntimeError("tokens per day information unavailable")
+
+    assert run_evals.is_daily_limit_error(error) is False

@@ -1,3 +1,5 @@
+import pytest
+
 from app.agent.nodes.extract import rule_based_extract
 
 
@@ -37,3 +39,115 @@ def test_word_boundaries() -> None:
 def test_missing_city() -> None:
     r = rule_based_extract("Need an electrician")
     assert r.missing_fields() == ["city"]
+
+
+@pytest.mark.parametrize("message", ["", "   ", "\n\t"])
+def test_empty_or_whitespace_input(message: str) -> None:
+    result = rule_based_extract(message)
+
+    assert result.service == "unknown"
+    assert result.problem == ""
+
+
+def test_unsupported_city_returns_none() -> None:
+    result = rule_based_extract("I need a plumber in Mumbai")
+
+    assert result.city is None
+
+
+def test_unsupported_service_returns_unknown() -> None:
+    result = rule_based_extract("I need a piano tuner in Hyderabad")
+
+    assert result.service == "unknown"
+
+
+def test_telugu_script_extraction() -> None:
+    result = rule_based_extract("విజయవాడలో ప్లంబర్ కావాలి")
+
+    assert result.service == "plumber"
+    assert result.city == "Vijayawada"
+
+
+def test_devanagari_extraction() -> None:
+    result = rule_based_extract("हैदराबाद में पानी का टैंकर चाहिए")
+
+    assert result.service == "water_tanker"
+    assert result.city == "Hyderabad"
+
+
+def test_romanized_mixed_extraction() -> None:
+    result = rule_based_extract("Guntur lo plumber kavali")
+
+    assert result.service == "plumber"
+    assert result.city == "Guntur"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "There is a gas leak in my kitchen",
+        "Someone got current shock at home",
+    ],
+)
+def test_emergency_urgency(message: str) -> None:
+    result = rule_based_extract(message)
+
+    assert result.urgency == "emergency"
+
+
+def test_very_long_input_does_not_crash() -> None:
+    message = "I need a plumber in Hyderabad. " + "The water pipe is leaking. " * 100
+
+    result = rule_based_extract(message)
+
+    assert len(result.problem) <= 200
+
+
+@pytest.mark.parametrize(
+    ("message", "expected_service"),
+    [
+        ("నాకు నీటి ట్యాంకర్ కావాలి", "water_tanker"),
+        ("ఎలక్ట్రీషియన్ కావాలి", "electrician"),
+        ("మా ఇంట్లో ప్లంబర్ కావాలి", "plumber"),
+        ("నాకు కుళాయి లీక్ అవుతోంది", "plumber"),
+        ("కుళాయి లీక్ అవుతోంది", "plumber"),
+        ("ఏసీ మరమ్మత్తు చేయాలి", "ac_repair"),
+        ("వడ్రంగి కావాలి", "carpenter"),
+        ("వంటగదిలో బొద్దింకలు ఉన్నాయి", "pest_control"),
+        ("వాషింగ్ మెషిన్ పని చేయడం లేదు", "appliance_repair"),
+        ("వాటర్ ఫిల్టర్ మారాలి", "ro_service"),
+        ("ఇల్లు శుభ్రం చేయాలి", "house_cleaning"),
+        ("పెయింటర్‌ని పిలవాలి", "painter"),
+    ],
+)
+def test_telugu_native_service_keywords(message: str, expected_service: str) -> None:
+    result = rule_based_extract(message)
+
+    assert result.service == expected_service
+
+
+@pytest.mark.parametrize(
+    ("message", "expected_service"),
+    [
+        ("मुझे पानी का टैंकर चाहिए", "water_tanker"),
+        ("मुझे बिजली मिस्त्री चाहिए", "electrician"),
+        ("घर में प्लंबर चाहिए", "plumber"),
+        ("नल टपक रहा है", "plumber"),
+        ("बाथरूम का नल खराब है", "plumber"),
+        ("एसी मरम्मत करवानी है", "ac_repair"),
+        ("मुझे बढ़ई चाहिए", "carpenter"),
+        ("रसोई में कॉकरोच हो गए हैं", "pest_control"),
+        ("फ्रिज ठंडा नहीं हो रहा", "appliance_repair"),
+        ("पानी का फिल्टर बदलना है", "ro_service"),
+        ("झाड़ू पोछा करवाना है", "house_cleaning"),
+        ("दीवारों पर पेंट करवाना है", "painter"),
+        (
+            "विजयवाड़ा में मेरे घर की रसोई में बहुत सारे कॉकरोच हैं। मुझे पेस्ट कंट्रोल की सेवा चाहिए।",
+            "pest_control",
+        ),
+    ],
+)
+def test_hindi_native_service_keywords(message: str, expected_service: str) -> None:
+    result = rule_based_extract(message)
+
+    assert result.service == expected_service

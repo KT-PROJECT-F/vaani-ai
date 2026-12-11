@@ -38,6 +38,7 @@ export default function App() {
   const messageId = useRef(0);
   const chatMutation = useSendChat();
   const voiceMutation = useSendVoice();
+
   const recorder = useRecorder((audio) => {
     void run(async (currentRequestId) => {
       const response = await voiceMutation.mutateAsync(audio);
@@ -47,6 +48,9 @@ export default function App() {
       addMessage({
         role: "user",
         text: response.transcript,
+        source: "voice",
+        stt_confidence: response.stt_confidence,
+        stt_language: response.stt_language,
       });
 
       addMessage({
@@ -114,12 +118,16 @@ export default function App() {
     addMessage({
       role: "user",
       text: trimmedMessage,
+      source: "text",
     });
 
     setText("");
 
     void run(async (currentRequestId) => {
-      const response = await chatMutation.mutateAsync({message: trimmedMessage, session_id: sessionId});
+      const response = await chatMutation.mutateAsync({
+        message: trimmedMessage,
+        session_id: sessionId,
+      });
 
       if (requestId.current !== currentRequestId) return;
       setSessionId(response.session_id);
@@ -155,9 +163,7 @@ export default function App() {
         setError(
           "No microphone found. Connect a microphone and try again.",
         );
-      } else if (
-        errorName === "NotSupportedError"
-      ) {
+      } else if (errorName === "NotSupportedError") {
         setError("Recording is not supported in this browser.");
       } else {
         setError("Unable to record audio. Try again.");
@@ -191,6 +197,7 @@ export default function App() {
       <ChatList
         messages={messages}
         loading={loading}
+        onEditSubmit={submitText}
         emptyState={
           <div className="flex flex-col gap-3">
             <p className="text-center text-slate-500">
@@ -263,6 +270,7 @@ export default function App() {
           >
             {recorder.recording ? "Stop" : "Speak"}
           </Button>
+
           {recorder.recording && (
             <span
               className="min-w-[3rem] text-sm font-medium tabular-nums text-slate-700"
@@ -273,12 +281,14 @@ export default function App() {
               {String(recorder.seconds % 60).padStart(2, "0")}
             </span>
           )}
+
           <Input
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Type your request"
             className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-2 focus:border-indigo-500 focus:outline-none"
           />
+
           <Button
             type="submit"
             disabled={loading || !text.trim()}

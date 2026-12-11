@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     groq_model_fast: str = "openai/gpt-oss-20b"
     groq_model_smart: str = "openai/gpt-oss-120b"
     google_api_key: str = ""
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-3.8-flash"
 
     # Local fallbacks (16 GB laptops only)
     enable_local_fallbacks: bool = False
@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     tts_voice_te: str = "te-IN-ShrutiNeural"
     tts_voice_hi: str = "hi-IN-SwaraNeural"
     tts_voice_en: str = "en-IN-NeerjaNeural"
+    tts_timeout_seconds: float = 10.0
 
     # Observability
     langfuse_public_key: str = ""

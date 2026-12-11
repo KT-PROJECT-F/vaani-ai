@@ -36,6 +36,7 @@ dev = [
 # Only for 16 GB laptops
 local = [
     "faster-whisper>=1.1",
+    "av<19",
 ]
 
 [build-system]
