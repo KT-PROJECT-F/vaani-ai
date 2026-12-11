@@ -32,6 +32,11 @@ chore: bump dependencies
 5. One review from a different pair is required. Changes in `backend/app/agent/` or `backend/app/agent/prompts/` also need a mentor review.
 6. The author squash-merges into `dev` after approval and green CI. The mentor merges `dev` into `main` before each Monday demo.
 
+Backend and frontend CI run on every pull request. Extraction evals run only when a
+pull request or a push to `dev` changes files under `backend/app/agent/`,
+`backend/app/llm/`, or `evals/`. The Evals workflow can also be started manually from
+the GitHub Actions tab.
+
 ## Definition of done
 
 - Code merged to `dev`
