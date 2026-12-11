@@ -198,7 +198,7 @@ Example response:
   "transcript": "I need a plumber in Vijayawada",
   "stt_provider": "groq-whisper",
   "stt_confidence": 0.92,
-  "stt_language": "english",
+  "stt_language": "en",
   "reply_audio_base64": null,
   "timings_ms": {
     "stt": 350.0,
@@ -216,9 +216,9 @@ The values above are illustrative.
 | Field | Type | Description |
 |---|---|---|
 | stt_confidence | number or null | STT confidence score between 0 and 1. Null when unavailable. |
-| stt_language | string or null | Language detected by the STT provider. Null when unavailable. |
+| stt_language | string or null | Normalized lowercase two-letter language code returned by either STT provider (e.g., en, hi, te). Null when missing or unrecognized. |
 
-The `stt_language` field represents the language detected by the speech-to-text provider and may differ from the agent's `language` field.
+The `stt_language` field represents the normalized language detected by the speech-to-text provider and may differ from the agent's `language` field. Both Groq Whisper and faster-whisper return a consistent lowercase two-letter language code. Telugu, Hindi, and English are normalized to `te`, `hi`, and `en` respectively. Other two-letter ASCII language codes are preserved. Missing or unrecognized language names return `null`.
 
 **Empty audio error — HTTP 400**
 

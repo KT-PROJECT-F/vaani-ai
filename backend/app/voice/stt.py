@@ -28,6 +28,27 @@ class Transcript:
     confidence: float | None = None
 
 
+def _normalize_language(language: str | None) -> str | None:
+    if not isinstance(language, str):
+        return None
+
+    language = language.strip().lower()
+
+    language_map = {
+        "telugu": "te",
+        "hindi": "hi",
+        "english": "en",
+    }
+
+    if language in language_map:
+        return language_map[language]
+
+    if len(language) == 2 and language.isascii() and language.isalpha():
+        return language
+
+    return None
+
+
 def _calculate_confidence(logprobs: list[float]) -> float | None:
     if not logprobs:
         return None
@@ -62,7 +83,7 @@ async def _groq_transcribe(audio: bytes, filename: str) -> Transcript:
 
     return Transcript(
         text=result.text.strip(),
-        language=getattr(result, "language", None),
+        language=_normalize_language(getattr(result, "language", None)),
         provider="groq-whisper",
         confidence=_calculate_confidence(logprobs),
     )
@@ -106,7 +127,7 @@ def _local_transcribe(audio: bytes, filename: str) -> Transcript:
 
         return Transcript(
             text=text,
-            language=info.language,
+            language=_normalize_language(getattr(info, "language", None)),
             provider="faster-whisper",
             confidence=_calculate_confidence(logprobs),
         )

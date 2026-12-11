@@ -205,3 +205,117 @@ def test_local_temp_file_cleanup_failure(monkeypatch):
 
     assert len(paths) == 1
     assert not paths[0].exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "language, expected",
+    [
+        ("telugu", "te"),
+        ("hindi", "hi"),
+        ("english", "en"),
+        ("te", "te"),
+        ("hi", "hi"),
+        ("en", "en"),
+        ("ur", "ur"),
+        (" TELUGU ", "te"),
+        ("unknown", None),
+        ("", None),
+        (None, None),
+    ],
+)
+async def test_groq_language_normalization(monkeypatch, language, expected):
+    response = SimpleNamespace(
+        text="Hello",
+        language=language,
+        segments=[],
+    )
+
+    client = MagicMock()
+    client.audio.transcriptions.create = AsyncMock(return_value=response)
+
+    monkeypatch.setattr(
+        "groq.AsyncGroq",
+        MagicMock(return_value=client),
+    )
+
+    result = await _groq_transcribe(b"fake audio", "test.wav")
+
+    assert result.language == expected
+    assert result.provider == "groq-whisper"
+
+
+@pytest.mark.parametrize(
+    "language, expected",
+    [
+        ("telugu", "te"),
+        ("hindi", "hi"),
+        ("english", "en"),
+        ("te", "te"),
+        ("hi", "hi"),
+        ("en", "en"),
+        ("ur", "ur"),
+        (" TE ", "te"),
+        ("unknown", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_local_language_normalization(monkeypatch, language, expected):
+    model = MagicMock()
+    model.transcribe.return_value = (
+        iter(
+            [
+                SimpleNamespace(
+                    text="Hello",
+                    avg_logprob=-0.2,
+                )
+            ]
+        ),
+        SimpleNamespace(language=language),
+    )
+
+    fake_module = SimpleNamespace(WhisperModel=MagicMock(return_value=model))
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+
+    result = _local_transcribe(b"fake audio", "test.wav")
+
+    assert result.language == expected
+    assert result.provider == "faster-whisper"
+
+
+@pytest.mark.asyncio
+async def test_groq_missing_language(monkeypatch):
+    response = SimpleNamespace(
+        text="Hello",
+        segments=[],
+    )
+
+    client = MagicMock()
+    client.audio.transcriptions.create = AsyncMock(return_value=response)
+
+    monkeypatch.setattr(
+        "groq.AsyncGroq",
+        MagicMock(return_value=client),
+    )
+
+    result = await _groq_transcribe(b"fake audio", "test.wav")
+
+    assert result.language is None
+
+
+def test_local_missing_language(monkeypatch):
+    model = MagicMock()
+    model.transcribe.return_value = (
+        [],
+        SimpleNamespace(),
+    )
+
+    fake_module = SimpleNamespace(WhisperModel=MagicMock(return_value=model))
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+
+    result = _local_transcribe(b"fake audio", "test.wav")
+
+    assert result.language is None
