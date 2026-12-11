@@ -10,6 +10,8 @@ export type ChatMessageData =
       role: "user";
       text: string;
       source: "voice";
+      stt_confidence?: number | null;
+      stt_language?: string | null;
     }
   | {
       id: number;
@@ -28,6 +30,8 @@ export type NewChatMessage =
       role: "user";
       text: string;
       source: "voice";
+      stt_confidence?: number | null;
+      stt_language?: string | null;
     }
   | {
       role: "user";
@@ -130,6 +134,20 @@ export function ChatMessage({
         ) : (
           <>
             <p className="whitespace-pre-wrap break-words">{message.text}</p>
+
+            {message.source === "voice" && message.stt_language && (
+              <p className="mt-2 text-xs text-indigo-100">
+                Language: {message.stt_language}
+              </p>
+            )}
+
+            {message.source === "voice" &&
+              message.stt_confidence != null &&
+              message.stt_confidence < 0.6 && (
+                <p className="mt-2 text-xs text-amber-100">
+                  Low speech confidence. Please check or edit this transcript.
+                </p>
+              )}
 
             {message.source === "voice" && (
               <div className="mt-2 flex justify-end">
