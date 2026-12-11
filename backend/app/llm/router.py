@@ -122,14 +122,13 @@ def invoke_structured(schema: type[Any], system_prompt: str, user_text: str) -> 
         raise RuntimeError("No LLM configured")
 
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_text)]
-    last_error: Exception | None = None
-
+    provider_errors: list[Exception] = []
     for model in models:
         try:
             return model.with_structured_output(schema).invoke(messages)
         except Exception as exc:  # noqa: BLE001 - try the next provider
             logger.warning("LLM %s failed: %s", type(model).__name__, exc)
-            last_error = exc
+            provider_errors.append(exc)
 
             recovered = _recover_tool_use_output(exc, schema)
             if recovered is not None:
@@ -139,7 +138,7 @@ def invoke_structured(schema: type[Any], system_prompt: str, user_text: str) -> 
                 )
                 return recovered
 
-    raise RuntimeError("All LLM providers failed") from last_error
+    raise ExceptionGroup("All LLM providers failed", provider_errors)
 
 
 def make_structured_extractor() -> Any:

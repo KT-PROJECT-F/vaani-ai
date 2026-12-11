@@ -291,3 +291,32 @@ def test_non_dict_recovered_json_uses_next_provider(
     assert isinstance(result, ServiceRequest)
     assert result.service == "electrician"
     assert result.city == "Hyderabad"
+
+
+def test_preserves_groq_daily_limit_when_gemini_also_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    groq_error = RuntimeError(
+        "Rate limit reached for model `openai/gpt-oss-20b` "
+        "in organization `org_test` service tier `on_demand` "
+        "on tokens per day (TPD): Limit 200000, "
+        "Used 198837, Requested 1852."
+    )
+    gemini_error = RuntimeError("Gemini provider unavailable")
+
+    groq = FakeModel(error=groq_error)
+    gemini = FakeModel(error=gemini_error)
+
+    monkeypatch.setattr(
+        "app.llm.router.get_chat_models",
+        lambda kind="fast": [groq, gemini],
+    )
+
+    with pytest.raises(ExceptionGroup) as exc_info:
+        invoke_structured(
+            ServiceRequest,
+            "system prompt",
+            "Kitchen sink is leaking",
+        )
+
+    assert exc_info.value.exceptions == (groq_error, gemini_error)
