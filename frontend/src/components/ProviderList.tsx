@@ -1,5 +1,6 @@
 
 import { useProviders } from "../hooks/useProviders";
+import { ProviderCard } from "./ProviderCard";
 
 interface ProviderListProps {
   service: string;
@@ -45,31 +46,8 @@ export function ProviderList({
       </h3>
 
       <div className="space-y-3">
-        {data.map((provider) => (
-          <div
-            key={provider.id}
-            className="rounded-lg border border-slate-200 p-3"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-medium text-slate-900">
-                  {provider.name}
-                </p>
-
-                <p className="text-sm text-slate-500">
-                  {provider.area}
-                </p>
-              </div>
-
-              <span className="whitespace-nowrap text-sm font-medium text-amber-600">
-                {"★"} {provider.rating.toFixed(1)}
-              </span>
-            </div>
-
-            <p className="mt-2 text-sm font-medium text-emerald-700">
-              Rs {provider.price_min} - Rs {provider.price_max}
-            </p>
-          </div>
+        {data.slice(0, 3).map((provider) => (
+          <ProviderCard key={provider.id} provider={provider} />
         ))}
       </div>
     </section>
