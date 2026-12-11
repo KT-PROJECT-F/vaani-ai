@@ -68,10 +68,6 @@ def test_telugu_script_extraction() -> None:
     assert result.city == "Vijayawada"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Rule-based extraction does not currently recognize Devanagari service keywords",
-)
 def test_devanagari_extraction() -> None:
     result = rule_based_extract("हैदराबाद में पानी का टैंकर चाहिए")
 
@@ -105,3 +101,53 @@ def test_very_long_input_does_not_crash() -> None:
     result = rule_based_extract(message)
 
     assert len(result.problem) <= 200
+
+
+@pytest.mark.parametrize(
+    ("message", "expected_service"),
+    [
+        ("నాకు నీటి ట్యాంకర్ కావాలి", "water_tanker"),
+        ("ఎలక్ట్రీషియన్ కావాలి", "electrician"),
+        ("మా ఇంట్లో ప్లంబర్ కావాలి", "plumber"),
+        ("నాకు కుళాయి లీక్ అవుతోంది", "plumber"),
+        ("కుళాయి లీక్ అవుతోంది", "plumber"),
+        ("ఏసీ మరమ్మత్తు చేయాలి", "ac_repair"),
+        ("వడ్రంగి కావాలి", "carpenter"),
+        ("వంటగదిలో బొద్దింకలు ఉన్నాయి", "pest_control"),
+        ("వాషింగ్ మెషిన్ పని చేయడం లేదు", "appliance_repair"),
+        ("వాటర్ ఫిల్టర్ మారాలి", "ro_service"),
+        ("ఇల్లు శుభ్రం చేయాలి", "house_cleaning"),
+        ("పెయింటర్‌ని పిలవాలి", "painter"),
+    ],
+)
+def test_telugu_native_service_keywords(message: str, expected_service: str) -> None:
+    result = rule_based_extract(message)
+
+    assert result.service == expected_service
+
+
+@pytest.mark.parametrize(
+    ("message", "expected_service"),
+    [
+        ("मुझे पानी का टैंकर चाहिए", "water_tanker"),
+        ("मुझे बिजली मिस्त्री चाहिए", "electrician"),
+        ("घर में प्लंबर चाहिए", "plumber"),
+        ("नल टपक रहा है", "plumber"),
+        ("बाथरूम का नल खराब है", "plumber"),
+        ("एसी मरम्मत करवानी है", "ac_repair"),
+        ("मुझे बढ़ई चाहिए", "carpenter"),
+        ("रसोई में कॉकरोच हो गए हैं", "pest_control"),
+        ("फ्रिज ठंडा नहीं हो रहा", "appliance_repair"),
+        ("पानी का फिल्टर बदलना है", "ro_service"),
+        ("झाड़ू पोछा करवाना है", "house_cleaning"),
+        ("दीवारों पर पेंट करवाना है", "painter"),
+        (
+            "विजयवाड़ा में मेरे घर की रसोई में बहुत सारे कॉकरोच हैं। मुझे पेस्ट कंट्रोल की सेवा चाहिए।",
+            "pest_control",
+        ),
+    ],
+)
+def test_hindi_native_service_keywords(message: str, expected_service: str) -> None:
+    result = rule_based_extract(message)
+
+    assert result.service == expected_service
