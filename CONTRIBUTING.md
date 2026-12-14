@@ -37,8 +37,8 @@ pull request or a push to `dev` changes files under `backend/app/agent/`,
 `backend/app/llm/`, `evals/`, `.github/workflows/evals.yml`, or
 `backend/app/core/config.py`. `config.py` is included because model credentials and
 runtime settings can affect eval behavior. The workflow file is included so workflow
-changes are themselves validated. Evals wait for backend tests to pass; they do not
-run against a broken backend. The workflow can also be started manually from the
+changes are themselves validated. Backend tests and other CI checks continue to run
+in the regular CI workflow. The eval workflow can also be started manually from the
 GitHub Actions tab.
 
 ## Definition of done
