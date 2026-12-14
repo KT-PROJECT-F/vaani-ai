@@ -1,8 +1,8 @@
 name: Evals
 
 concurrency:
-  group: evals-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: evals-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   pull_request:
@@ -23,7 +23,36 @@ on:
   workflow_dispatch:
 
 jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: vaani
+          POSTGRES_PASSWORD: vaani
+          POSTGRES_DB: vaani
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U vaani"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://vaani:vaani@localhost:5432/vaani
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest
+
   evals:
+    needs: backend
     runs-on: ubuntu-latest
     defaults:
       run:
