@@ -62,7 +62,11 @@ async def _groq_transcribe(audio: bytes, filename: str) -> Transcript:
     from groq import AsyncGroq
 
     s = get_settings()
-    client = AsyncGroq(api_key=s.groq_api_key, timeout=30)
+    client = AsyncGroq(
+        api_key=s.groq_api_key,
+        timeout=s.stt_timeout_seconds,
+        max_retries=0,
+    )
     result = await client.audio.transcriptions.create(
         file=(filename, audio),
         model=s.groq_whisper_model,
@@ -137,12 +141,22 @@ def _local_transcribe(audio: bytes, filename: str) -> Transcript:
 
 
 async def transcribe(audio: bytes, filename: str = "audio.webm") -> Transcript:
+    from groq import APITimeoutError
+
     s = get_settings()
+
     if s.groq_api_key:
         try:
             return await _groq_transcribe(audio, filename)
+        except APITimeoutError:
+            logger.warning(
+                "Groq Whisper timed out after %.1f seconds",
+                s.stt_timeout_seconds,
+            )
         except Exception:
             logger.exception("Groq Whisper failed")
+
     if s.enable_local_fallbacks:
         return await asyncio.to_thread(_local_transcribe, audio, filename)
+
     raise STTUnavailableError("No speech-to-text provider available. Set GROQ_API_KEY.")
