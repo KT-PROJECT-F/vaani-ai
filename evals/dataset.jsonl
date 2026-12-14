@@ -60,3 +60,15 @@
 {"id":"mixed-017","language":"mixed","text":"Haa haa Visakhapatnam lo carpenter kavali, cupboard cupboard repair cheyyali, evening pampandi","expected":{"service":"carpenter","urgency":"flexible","city":"Visakhapatnam","time_window":"evening"}}
 {"id": "en-015", "language": "en", "text": "Uh, plumber needed in Guntur, Brodipet, near Brodipet main road, the kitchen sink is leaking.", "expected": {"service": "plumber", "city": "Guntur", "area": "Brodipet"}}
 {"id": "en-016", "language": "en", "text": "Um, uh, there's a gas smell, gas smell near the kitchen stove in Hyderabad... I think it's leaking, please send help immediately.", "expected": {"service": "unknown", "urgency": "emergency", "city": "Hyderabad"}}
+{"id":"en-017","language":"en","text":"Hello! How are you doing today?","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"en-018","language":"en","text":"Thank you so much for your help.","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"en-019","language":"en","text":"What is the capital of Japan?","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"te-018","language":"te","text":"హలో! ఎలా ఉన్నారు?","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"te-019","language":"te","text":"మీ సహాయానికి చాలా ధన్యవాదాలు.","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"te-020","language":"te","text":"భారతదేశ రాజధాని ఏది?","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"hi-013","language":"hi","text":"नमस्ते! आप कैसे हैं?","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"hi-014","language":"hi","text":"आपकी मदद के लिए बहुत धन्यवाद।","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"hi-015","language":"hi","text":"भारत की राजधानी क्या है?","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"mixed-018","language":"mixed","text":"Hi anna, ఎలా ఉన్నారు?","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"mixed-019","language":"mixed","text":"Thanks చాలా సహాయం చేశారు.","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
+{"id":"mixed-020","language":"mixed","text":"Tomorrow weather ఎలా ఉంటుంది?","expected":{"service":"unknown","urgency":null,"city":null,"area":null,"time_window":null}}
