@@ -8,7 +8,7 @@ import logging
 import re
 from collections.abc import Callable
 
-from app.agent.schemas import ServiceRequest, ServiceType
+from app.agent.schemas import ServiceRequest, ServiceType, Urgency
 from app.agent.state import AgentState
 
 logger = logging.getLogger(__name__)
@@ -176,28 +176,7 @@ CITY_KEYWORDS: dict[str, list[str]] = {
     "Tirupati": ["tirupati", "తిరుపతి"],
 }
 
-EMERGENCY_WORDS = [
-    "gas",
-    "spark",
-    "shock",
-    "fire",
-    "smoke",
-    "flood",
-    "గ్యాస్",
-    "షాక్",
-    "మంట",
-    "అగ్ని",
-    "పొగ",
-    "వరద",
-    "गैस",
-    "करंट",
-    "शॉक",
-    "झटका",
-    "आग",
-    "धुआँ",
-    "धुआं",
-    "बाढ़",
-]
+EMERGENCY_WORDS = ["gas", "spark", "shock", "fire", "smoke", "flood", "గ్యాస్", "షాక్"]
 TODAY_WORDS = [
     "urgent",
     "today",
@@ -230,8 +209,6 @@ def contains(text: str, word: str) -> bool:
     (for example గుంటూరుకి contains గుంటూరు)."""
     if word.isascii():
         return re.search(rf"\b{re.escape(word)}(s|es|ing|ed)?\b", text) is not None
-    if word == "आग":
-        return re.search(r"आग(?![\u0900-\u097f])", text) is not None
     return word in text
 
 
@@ -252,14 +229,13 @@ def rule_based_extract(text: str) -> ServiceRequest:
         None,
     )
 
+    urgency: Urgency
     if contains_any(lowered, EMERGENCY_WORDS):
         urgency = "emergency"
-    elif service != "unknown" and contains_any(lowered, TODAY_WORDS):
+    elif contains_any(lowered, TODAY_WORDS):
         urgency = "today"
-    elif service != "unknown":
-        urgency = "flexible"
     else:
-        urgency = None
+        urgency = "flexible"
 
     time_window = next((v for k, v in TIME_WORDS.items() if contains(lowered, k)), None)
 

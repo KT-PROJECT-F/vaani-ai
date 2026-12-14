@@ -28,10 +28,7 @@ Language = Literal["en", "te", "hi", "mixed"]
 class ServiceRequest(BaseModel):
     service: ServiceType = Field("unknown", description="Which home service is needed")
     problem: str = Field("", description="Short English summary of the problem")
-    urgency: Urgency | None = Field(
-        None,
-        description="emergency, today, flexible, or null when no urgency applies",
-    )
+    urgency: Urgency = Field("flexible", description="emergency, today or flexible")
     city: str | None = Field(None, description=f"One of {SUPPORTED_CITIES}, or null")
     area: str | None = Field(None, description="Locality or landmark inside the city")
     time_window: str | None = Field(
