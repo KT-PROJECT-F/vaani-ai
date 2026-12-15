@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     # Speech
     max_audio_mb: int = 10
     groq_whisper_model: str = "whisper-large-v3"
+    stt_timeout_seconds: float = 8.0
     tts_voice_te: str = "te-IN-ShrutiNeural"
     tts_voice_hi: str = "hi-IN-SwaraNeural"
     tts_voice_en: str = "en-IN-NeerjaNeural"

@@ -4,8 +4,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
+from groq import APITimeoutError
 
+from app.core.config import Settings
 from app.voice import stt
 from app.voice.stt import (
     Transcript,
@@ -205,3 +208,230 @@ def test_local_temp_file_cleanup_failure(monkeypatch):
 
     assert len(paths) == 1
     assert not paths[0].exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "language, expected",
+    [
+        ("telugu", "te"),
+        ("hindi", "hi"),
+        ("english", "en"),
+        ("te", "te"),
+        ("hi", "hi"),
+        ("en", "en"),
+        ("ur", "ur"),
+        (" TELUGU ", "te"),
+        ("unknown", None),
+        ("", None),
+        (None, None),
+    ],
+)
+async def test_groq_language_normalization(monkeypatch, language, expected):
+    response = SimpleNamespace(
+        text="Hello",
+        language=language,
+        segments=[],
+    )
+
+    client = MagicMock()
+    client.audio.transcriptions.create = AsyncMock(return_value=response)
+
+    monkeypatch.setattr(
+        "groq.AsyncGroq",
+        MagicMock(return_value=client),
+    )
+
+    result = await _groq_transcribe(b"fake audio", "test.wav")
+
+    assert result.language == expected
+    assert result.provider == "groq-whisper"
+
+
+@pytest.mark.parametrize(
+    "language, expected",
+    [
+        ("telugu", "te"),
+        ("hindi", "hi"),
+        ("english", "en"),
+        ("te", "te"),
+        ("hi", "hi"),
+        ("en", "en"),
+        ("ur", "ur"),
+        (" TE ", "te"),
+        ("unknown", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_local_language_normalization(monkeypatch, language, expected):
+    model = MagicMock()
+    model.transcribe.return_value = (
+        iter(
+            [
+                SimpleNamespace(
+                    text="Hello",
+                    avg_logprob=-0.2,
+                )
+            ]
+        ),
+        SimpleNamespace(language=language),
+    )
+
+    fake_module = SimpleNamespace(WhisperModel=MagicMock(return_value=model))
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+
+    result = _local_transcribe(b"fake audio", "test.wav")
+
+    assert result.language == expected
+    assert result.provider == "faster-whisper"
+
+
+@pytest.mark.asyncio
+async def test_groq_missing_language(monkeypatch):
+    response = SimpleNamespace(
+        text="Hello",
+        segments=[],
+    )
+
+    client = MagicMock()
+    client.audio.transcriptions.create = AsyncMock(return_value=response)
+
+    monkeypatch.setattr(
+        "groq.AsyncGroq",
+        MagicMock(return_value=client),
+    )
+
+    result = await _groq_transcribe(b"fake audio", "test.wav")
+
+    assert result.language is None
+
+
+def test_local_missing_language(monkeypatch):
+    model = MagicMock()
+    model.transcribe.return_value = (
+        [],
+        SimpleNamespace(),
+    )
+
+    fake_module = SimpleNamespace(WhisperModel=MagicMock(return_value=model))
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+
+    result = _local_transcribe(b"fake audio", "test.wav")
+
+    assert result.language is None
+
+
+def test_stt_timeout_setting(monkeypatch):
+
+    monkeypatch.delenv("STT_TIMEOUT_SECONDS", raising=False)
+    assert Settings(_env_file=None).stt_timeout_seconds == 8.0
+
+    monkeypatch.setenv("STT_TIMEOUT_SECONDS", "5.5")
+    assert Settings(_env_file=None).stt_timeout_seconds == 5.5
+
+
+@pytest.mark.asyncio
+async def test_groq_timeout_configuration(monkeypatch):
+    settings = SimpleNamespace(
+        groq_api_key="test-key",
+        groq_whisper_model="whisper-large-v3",
+        stt_timeout_seconds=5.5,
+    )
+
+    monkeypatch.setattr(stt, "get_settings", lambda: settings)
+
+    response = SimpleNamespace(
+        text="Hello",
+        language="en",
+        segments=[],
+    )
+
+    client = MagicMock()
+    client.audio.transcriptions.create = AsyncMock(return_value=response)
+
+    constructor = MagicMock(return_value=client)
+
+    monkeypatch.setattr("groq.AsyncGroq", constructor)
+
+    result = await _groq_transcribe(b"fake audio", "test.wav")
+
+    constructor.assert_called_once_with(
+        api_key="test-key",
+        timeout=5.5,
+        max_retries=0,
+    )
+
+    client.audio.transcriptions.create.assert_awaited_once()
+
+    assert result.text == "Hello"
+    assert result.provider == "groq-whisper"
+
+
+@pytest.mark.asyncio
+async def test_groq_timeout_uses_local_fallback(monkeypatch, caplog):
+    settings = SimpleNamespace(
+        groq_api_key="test-key",
+        stt_timeout_seconds=8.0,
+        enable_local_fallbacks=True,
+    )
+
+    monkeypatch.setattr(stt, "get_settings", lambda: settings)
+
+    groq_mock = AsyncMock(
+        side_effect=APITimeoutError(request=httpx.Request("POST", "https://example.com"))
+    )
+
+    monkeypatch.setattr(stt, "_groq_transcribe", groq_mock)
+
+    local_mock = MagicMock(
+        return_value=Transcript(
+            text="Hello",
+            language="en",
+            provider="faster-whisper",
+        )
+    )
+
+    monkeypatch.setattr(stt, "_local_transcribe", local_mock)
+
+    result = await stt.transcribe(b"fake audio", "test.wav")
+
+    assert result.text == "Hello"
+    assert result.language == "en"
+    assert result.provider == "faster-whisper"
+
+    groq_mock.assert_awaited_once_with(b"fake audio", "test.wav")
+    local_mock.assert_called_once_with(b"fake audio", "test.wav")
+
+    assert "Groq Whisper timed out" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_groq_timeout_without_local_fallback(monkeypatch, caplog):
+    settings = SimpleNamespace(
+        groq_api_key="test-key",
+        stt_timeout_seconds=8.0,
+        enable_local_fallbacks=False,
+    )
+
+    monkeypatch.setattr(stt, "get_settings", lambda: settings)
+
+    groq_mock = AsyncMock(
+        side_effect=APITimeoutError(request=httpx.Request("POST", "https://example.com"))
+    )
+
+    monkeypatch.setattr(stt, "_groq_transcribe", groq_mock)
+
+    local_mock = MagicMock()
+
+    monkeypatch.setattr(stt, "_local_transcribe", local_mock)
+
+    with pytest.raises(stt.STTUnavailableError):
+        await stt.transcribe(b"fake audio", "test.wav")
+
+    groq_mock.assert_awaited_once_with(b"fake audio", "test.wav")
+    local_mock.assert_not_called()
+
+    assert "Groq Whisper timed out" in caplog.text
