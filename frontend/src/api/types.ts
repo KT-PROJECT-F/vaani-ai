@@ -45,3 +45,21 @@ export interface Provider {
   price_min: number;
   price_max: number;
 }
+
+export interface ProviderSlot {
+  id: number;
+  starts_at: string;
+  ends_at: string;
+}
+
+export interface CreateBookingRequest {
+  provider_id: number;
+  slot_id: number;
+}
+
+export interface BookingResponse {
+  booking_id: number;
+  status: string;
+  provider: Provider;
+  slot: ProviderSlot;
+}
