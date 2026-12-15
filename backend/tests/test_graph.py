@@ -36,3 +36,24 @@ def test_asks_for_city_in_telugu() -> None:
     result = build_graph().invoke({"message": "ప్లంబర్ కావాలి"})
     assert result["language"] == "te"
     assert "ఊరు" in result["reply"]
+
+
+def test_graph_classifies_greeting() -> None:
+    result = build_graph().invoke({"message": "Hello"})
+    assert result["intent"] == "greeting"
+
+
+def test_graph_classifies_thanks() -> None:
+    result = build_graph().invoke({"message": "ధన్యవాదాలు"})
+    assert result["intent"] == "thanks"
+
+
+def test_graph_classifies_other() -> None:
+    result = build_graph().invoke({"message": "What is the weather?"})
+    assert result["intent"] == "other"
+
+
+def test_graph_classifies_emergency_as_service_request() -> None:
+    result = build_graph().invoke({"message": "There is a fire in my kitchen"})
+    assert result["intent"] == "service_request"
+    assert result["request"].urgency == "emergency"
