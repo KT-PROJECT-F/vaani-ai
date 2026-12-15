@@ -36,6 +36,27 @@ def to_chat_out(
     )
 
 
+def get_or_create_chat_session(db: Session, session_id: UUID | None) -> ChatSession:
+    if session_id is None:
+        chat_session = ChatSession()
+        db.add(chat_session)
+        db.commit()
+        db.refresh(chat_session)
+        return chat_session
+
+    existing_session = db.get(ChatSession, session_id)
+    if existing_session is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Chat session not found",
+        )
+
+    chat_session = existing_session
+    chat_session.last_seen_at = utcnow()
+    db.commit()
+    return chat_session
+
+
 @router.post("/chat", response_model=ChatOut)
 @limiter.limit(settings.chat_rate_limit)
 async def chat(
@@ -44,23 +65,7 @@ async def chat(
     body: ChatIn,
     db: Annotated[Session, Depends(get_db)],
 ) -> ChatOut:
-    if body.session_id is None:
-        chat_session = ChatSession()
-        db.add(chat_session)
-        db.commit()
-        db.refresh(chat_session)
-    else:
-        existing_session = db.get(ChatSession, body.session_id)
-
-        if existing_session is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Chat session not found",
-            )
-
-        chat_session = existing_session
-        chat_session.last_seen_at = utcnow()
-        db.commit()
+    chat_session = get_or_create_chat_session(db, body.session_id)
 
     state = await run_in_threadpool(run_agent, body.message)
 
