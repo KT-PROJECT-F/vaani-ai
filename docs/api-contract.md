@@ -176,6 +176,30 @@ curl -i -X POST http://localhost:8000/api/v1/voice \
   -F "file=@audio.wav;type=audio/wav"
 ```
 
+**Request fields**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| file | audio file | Yes | Audio recording to transcribe |
+| session_id | UUID | No | Existing chat session identifier |
+
+### Voice session support
+
+The `/voice` endpoint follows the same session behavior as `/chat`.
+
+1. If `session_id` is omitted, the API creates a session and returns its UUID.
+2. If an existing `session_id` is supplied, the API reuses that session and updates `last_seen_at`.
+3. If a valid UUID does not match an existing session, the API returns HTTP 404.
+4. If `session_id` is not a valid UUID, the API returns HTTP 422.
+
+To reuse a session, include its UUID as another multipart form field:
+
+```bash
+curl -i -X POST http://localhost:8000/api/v1/voice \
+  -F "file=@audio.wav;type=audio/wav" \
+  -F "session_id=550e8400-e29b-41d4-a716-446655440000"
+```
+
 **Success response — HTTP 200**
 
 Example response:
@@ -183,7 +207,7 @@ Example response:
 ```json
 {
   "reply": "Got it. Looking for a plumber in Vijayawada (flexible).",
-  "session_id": null,
+  "session_id": "550e8400-e29b-41d4-a716-446655440000",
   "language": "en",
   "request": {
     "service": "plumber",
@@ -209,7 +233,7 @@ Example response:
 }
 ```
 
-The values above are illustrative.
+The values above are illustrative. The API generates the session UUID when `session_id` is omitted.
 
 **STT response fields**
 
@@ -263,6 +287,15 @@ Returned when the uploaded file is not audio (except `video/webm`).
   "detail": "Unsupported audio file type"
 }
 ```
+
+**Unknown session — HTTP 404**
+
+Returned when a valid `session_id` does not match an existing chat session.
+
+**Invalid session UUID — HTTP 422**
+
+Returned when the supplied `session_id` is not a valid UUID. The response follows FastAPI's
+standard request validation error format.
 
 **No speech detected — HTTP 422**
 

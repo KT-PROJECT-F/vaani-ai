@@ -1,14 +1,18 @@
 import base64
 import logging
 import time
+from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, UploadFile
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.agent.graph import run_agent
 from app.api.ratelimit import limiter
-from app.api.v1.chat import to_chat_out
+from app.api.v1.chat import get_or_create_chat_session, to_chat_out
 from app.core.config import get_settings
+from app.db.session import get_db
 from app.schemas.api import VoiceOut
 from app.voice.stt import STTUnavailableError, transcribe
 from app.voice.tts import synthesize
@@ -21,7 +25,13 @@ logger = logging.getLogger(__name__)
 
 @router.post("/voice", response_model=VoiceOut)
 @limiter.limit(settings.voice_rate_limit)
-async def voice(request: Request, response: Response, file: UploadFile) -> VoiceOut:
+async def voice(
+    request: Request,
+    response: Response,
+    file: UploadFile,
+    db: Annotated[Session, Depends(get_db)],
+    session_id: Annotated[UUID | None, Form()] = None,
+) -> VoiceOut:
     total_start = time.perf_counter()
 
     content_type = (file.content_type or "").lower().partition(";")[0].strip()
@@ -35,6 +45,8 @@ async def voice(request: Request, response: Response, file: UploadFile) -> Voice
     if len(audio) > max_audio_bytes:
         raise HTTPException(status_code=413, detail="Audio file too large")
 
+    chat_session = get_or_create_chat_session(db, session_id)
+
     stt_start = time.perf_counter()
     try:
         transcript = await transcribe(audio, file.filename or "audio.webm")
@@ -47,7 +59,9 @@ async def voice(request: Request, response: Response, file: UploadFile) -> Voice
 
     agent_start = time.perf_counter()
     state = await run_in_threadpool(run_agent, transcript.text)
-    out = to_chat_out(state)
+    chat_session.language = state.get("language", "en")
+    db.commit()
+    out = to_chat_out(state, chat_session.id)
     agent_ms = round((time.perf_counter() - agent_start) * 1000, 2)
 
     tts_start = time.perf_counter()
