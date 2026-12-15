@@ -192,6 +192,10 @@ The `/voice` endpoint follows the same session behavior as `/chat`.
 3. If a valid UUID does not match an existing session, the API returns HTTP 404.
 4. If `session_id` is not a valid UUID, the API returns HTTP 422.
 
+Session reuse preserves the session identifier and database record.
+The current agent graph processes each transcript independently and
+does not yet retain conversational context across voice turns.
+
 To reuse a session, include its UUID as another multipart form field:
 
 ```bash
@@ -299,7 +303,7 @@ standard request validation error format.
 
 **No speech detected — HTTP 422**
 
-Expected when the transcription provider returns no transcript. Actual response not captured.
+Returned when the transcription provider returns an empty transcript.
 
 ```json
 {
@@ -309,7 +313,8 @@ Expected when the transcription provider returns no transcript. Actual response 
 
 **Speech-to-text unavailable — HTTP 503**
 
-Returned when no speech-to-text provider is available.
+Returned when no speech-to-text provider is available, including when Groq
+Whisper times out and local fallback is disabled.
 
 Request:
 
@@ -324,6 +329,25 @@ Response:
   "detail": "No speech-to-text provider available. Set GROQ_API_KEY."
 }
 ```
+
+**Text-to-speech failure or timeout — HTTP 200**
+
+If text-to-speech synthesis fails or times out, the API still returns
+a successful response containing the transcript, session ID, language,
+structured service request, and text reply.
+
+The `reply_audio_base64` field is `null`.
+
+Relevant response fields:
+
+```json
+{
+  "reply": "Got it. Looking for a plumber in Vijayawada (flexible).",
+  "reply_audio_base64": null
+}
+```
+
+Clients should display the text reply even when audio is unavailable.
 
 ## 4. GET /api/v1/providers
 
