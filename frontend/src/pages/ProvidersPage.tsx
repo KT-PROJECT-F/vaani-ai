@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useProviders } from "../hooks/useProviders";
+import { ProviderCard } from "../components/ProviderCard";
 import {
   SUPPORTED_SERVICES,
   SUPPORTED_CITIES,
@@ -101,26 +102,7 @@ function ProvidersPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             {providers.map((provider) => (
-              <article
-                key={provider.id}
-                className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <h3 className="text-lg font-semibold text-slate-900">
-                  {provider.name}
-                </h3>
-
-                <p className="mt-1 text-sm text-slate-600">
-                  Area: {provider.area}
-                </p>
-
-                <p className="mt-2 text-sm font-medium text-amber-600">
-                  Rating: {provider.rating.toFixed(1)}
-                </p>
-
-                <p className="mt-2 font-medium text-emerald-700">
-                  Rs {provider.price_min} - Rs {provider.price_max}
-                </p>
-              </article>
+              <ProviderCard key={provider.id} provider={provider} />
             ))}
           </div>
         </section>
