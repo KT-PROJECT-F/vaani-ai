@@ -26,7 +26,7 @@ def test_safety_header_matches_language(language: str, expected_header: str) -> 
     )
 
     assert result["reply"].startswith(expected_header)
-    assert "• Follow the safety instructions." in result["reply"]
+    assert "- Follow the safety instructions." in result["reply"]
 
 
 @pytest.mark.parametrize("language", ["mixed", "unknown"])

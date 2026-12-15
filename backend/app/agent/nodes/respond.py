@@ -69,6 +69,5 @@ def respond_node(state: AgentState) -> AgentState:
     steps = state.get("safety_steps") or []
     if steps:
         header = SAFETY_HEADERS.get(language, SAFETY_HEADERS["en"])
-        reply = header + "\n" + "\n".join(f"• {step}" for step in steps) + "\n\n" + reply
-
+        reply = "\n".join([header, *[f"- {s}" for s in steps], "", reply])
     return {"reply": reply}
