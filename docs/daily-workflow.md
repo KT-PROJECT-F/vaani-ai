@@ -164,6 +164,7 @@ If `ruff format --check .` fails, run `ruff format .` and commit the result.
 cd frontend
 npm run lint
 npm run build
+npm run test
 cd ..
 ```
 
@@ -202,7 +203,7 @@ Press `q` to exit the diff view.
    | Check | What it runs | Required to merge? |
    |---|---|---|
    | `backend` | ruff, mypy, database migrations, pytest | Yes |
-   | `frontend` | npm lint, npm build | Yes |
+   | `frontend` | npm lint, npm build, npm test | Yes |
    | `evals` | Extraction eval suite (after `backend`) | No, but agent changes must not lower the score |
 
 2. **If a check is red,** click "Details" next to it. Open the step with the red X. Scroll to the first error, not the last line. Fix it locally, commit, push.
@@ -343,7 +344,7 @@ You tried to push to `dev` or `main`. Nobody can push to them directly.
 ### "CI fails but it works on my laptop"
 
 1. Run exactly what CI runs (see [Before you push](#4-before-you-push)). Run all of them, not only `pytest`.
-2. Check your versions. CI uses **Python 3.12** and **Node 20**.
+2. Check your versions. CI uses **Python 3.12** and **Node 22**.
 
    ```bash
    python --version
