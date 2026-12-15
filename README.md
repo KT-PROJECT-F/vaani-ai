@@ -30,7 +30,7 @@ See `docs/architecture.md` for details.
 ## Prerequisites
 
 - Python 3.12
-- Node.js 20+
+- Node.js 22.19+
 - Docker Desktop
 - Git
 
