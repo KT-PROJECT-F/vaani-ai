@@ -16,7 +16,7 @@ describe("ErrorAlert", () => {
     );
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByText("Wrong error message")).toBeInTheDocument();
+    expect(screen.getByText("Something went wrong")).toBeInTheDocument();
   });
 
   it("calls onDismiss when dismiss button is clicked", () => {
