@@ -1,5 +1,20 @@
-from app.agent.graph import build_graph
+import pytest
+
+from app.agent.graph import build_graph, route_after_intent
 from app.agent.schemas import ServiceRequest
+
+
+@pytest.mark.parametrize(
+    ("intent", "expected"),
+    [
+        ("greeting", "respond"),
+        ("thanks", "respond"),
+        ("service_request", "extract_details"),
+        ("other", "extract_details"),
+    ],
+)
+def test_route_after_intent(intent: str, expected: str) -> None:
+    assert route_after_intent({"intent": intent}) == expected
 
 
 def test_graph_with_rule_based_extractor() -> None:
@@ -38,14 +53,60 @@ def test_asks_for_city_in_telugu() -> None:
     assert "ఊరు" in result["reply"]
 
 
-def test_graph_classifies_greeting() -> None:
-    result = build_graph().invoke({"message": "Hello"})
+@pytest.mark.parametrize(
+    ("message", "expected_language"),
+    [
+        ("Hello", "en"),
+        ("namaskaram", "en"),
+        ("నమస్తే", "te"),
+    ],
+)
+def test_greetings_skip_extraction(message: str, expected_language: str) -> None:
+    def unexpected_extractor(text: str) -> ServiceRequest:
+        raise AssertionError("Extractor must not run for greetings")
+
+    result = build_graph(unexpected_extractor).invoke({"message": message})
+
     assert result["intent"] == "greeting"
+    assert result["language"] == expected_language
+    assert result["reply"]
 
 
-def test_graph_classifies_thanks() -> None:
-    result = build_graph().invoke({"message": "ధన్యవాదాలు"})
+@pytest.mark.parametrize(
+    ("message", "expected_language"),
+    [
+        ("thanks", "en"),
+        ("dhanyavadalu", "en"),
+        ("धन्यवाद", "hi"),
+    ],
+)
+def test_thanks_skip_extraction(message: str, expected_language: str) -> None:
+    def unexpected_extractor(text: str) -> ServiceRequest:
+        raise AssertionError("Extractor must not run for thanks")
+
+    result = build_graph(unexpected_extractor).invoke({"message": message})
+
     assert result["intent"] == "thanks"
+    assert result["language"] == expected_language
+    assert result["reply"]
+
+
+def test_service_request_still_uses_extractor() -> None:
+    calls: list[str] = []
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        calls.append(text)
+        return ServiceRequest(
+            service="plumber",
+            city="Guntur",
+            urgency="flexible",
+        )
+
+    result = build_graph(fake_extractor).invoke({"message": "hi, my tap is leaking in Guntur"})
+
+    assert result["intent"] == "service_request"
+    assert calls == ["hi, my tap is leaking in Guntur"]
+    assert result["request"].service == "plumber"
 
 
 def test_graph_classifies_other() -> None:
