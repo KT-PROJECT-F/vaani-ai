@@ -46,8 +46,12 @@ export function ProviderList({
       </h3>
 
       <div className="space-y-3">
-        {data.slice(0, 3).map((provider) => (
-          <ProviderCard key={provider.id} provider={provider} />
+        {data.map((provider) => (
+          <ProviderCard
+            key={provider.id}
+            provider={provider}
+            headingLevel="h4"
+          />
         ))}
       </div>
     </section>
