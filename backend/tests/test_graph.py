@@ -1,5 +1,24 @@
-from app.agent.graph import build_graph
+import pytest
+
+from app.agent.graph import build_graph, route_after_intent
 from app.agent.schemas import ServiceRequest
+
+
+@pytest.mark.parametrize(
+    ("intent", "expected"),
+    [
+        ("greeting", "respond"),
+        ("thanks", "respond"),
+        ("service_request", "extract_details"),
+        ("other", "extract_details"),
+    ],
+)
+def test_route_after_intent(intent: str, expected: str) -> None:
+    assert route_after_intent({"intent": intent}) == expected
+
+
+def test_route_after_intent_missing() -> None:
+    assert route_after_intent({}) == "extract_details"
 
 
 def test_graph_with_rule_based_extractor() -> None:
@@ -38,14 +57,80 @@ def test_asks_for_city_in_telugu() -> None:
     assert "ఊరు" in result["reply"]
 
 
-def test_graph_classifies_greeting() -> None:
-    result = build_graph().invoke({"message": "Hello"})
-    assert result["intent"] == "greeting"
+@pytest.mark.parametrize(
+    ("message", "expected_language", "expected_reply"),
+    [
+        ("thanks", "en", "You're welcome! Let me know if you need a home service."),
+        # Romanized Telugu is not detected by the current language detector.
+        ("dhanyavadalu", "en", "You're welcome! Let me know if you need a home service."),
+        (
+            "धन्यवाद",
+            "hi",
+            "आपका स्वागत है! अगर आपको किसी घरेलू सेवा की ज़रूरत हो, तो बताइए।",
+        ),
+        (
+            "ధన్యవాదాలు",
+            "te",
+            "స్వాగతం! మీకు ఏదైనా గృహ సేవ అవసరమైతే చెప్పండి.",
+        ),
+    ],
+)
+def test_thanks_skip_extraction(
+    message: str,
+    expected_language: str,
+    expected_reply: str,
+) -> None:
+    def unexpected_extractor(text: str) -> ServiceRequest:
+        raise AssertionError("Extractor must not run for thanks")
 
+    result = build_graph(unexpected_extractor).invoke({"message": message})
 
-def test_graph_classifies_thanks() -> None:
-    result = build_graph().invoke({"message": "ధన్యవాదాలు"})
     assert result["intent"] == "thanks"
+    assert result["language"] == expected_language
+    assert result["reply"] == expected_reply
+
+
+@pytest.mark.parametrize(
+    ("message", "expected_language", "expected_reply"),
+    [
+        ("Hello", "en", "Hello! How can I help you today?"),
+        # Romanized Telugu is not detected by the current language detector.
+        ("namaskaram", "en", "Hello! How can I help you today?"),
+        ("नमस्ते", "hi", "नमस्ते! आज मैं आपकी कैसे मदद कर सकता हूँ?"),
+        ("నమస్తే", "te", "నమస్కారం! ఈరోజు మీకు ఎలా సహాయం చేయగలను?"),
+    ],
+)
+def test_greetings_skip_extraction(
+    message: str,
+    expected_language: str,
+    expected_reply: str,
+) -> None:
+    def unexpected_extractor(text: str) -> ServiceRequest:
+        raise AssertionError("Extractor must not run for greetings")
+
+    result = build_graph(unexpected_extractor).invoke({"message": message})
+
+    assert result["intent"] == "greeting"
+    assert result["language"] == expected_language
+    assert result["reply"] == expected_reply
+
+
+def test_service_request_still_uses_extractor() -> None:
+    calls: list[str] = []
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        calls.append(text)
+        return ServiceRequest(
+            service="plumber",
+            city="Guntur",
+            urgency="flexible",
+        )
+
+    result = build_graph(fake_extractor).invoke({"message": "hi, my tap is leaking in Guntur"})
+
+    assert result["intent"] == "service_request"
+    assert calls == ["hi, my tap is leaking in Guntur"]
+    assert result["request"].service == "plumber"
 
 
 def test_graph_classifies_other() -> None:
