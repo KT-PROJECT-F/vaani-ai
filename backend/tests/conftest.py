@@ -1,15 +1,20 @@
 import os
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Generator
+from unittest.mock import AsyncMock, Mock
 
+import edge_tts
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
+from app.voice import stt
+from app.voice.stt import Transcript
 
 # Tests never call real LLMs or speech APIs.
 os.environ["GROQ_API_KEY"] = ""
@@ -66,3 +71,43 @@ def client(
 ) -> Generator[TestClient, None, None]:
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def fake_stt(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    settings = get_settings().model_copy(
+        update={
+            "groq_api_key": "test-key",
+            "enable_local_fallbacks": False,
+        }
+    )
+
+    monkeypatch.setattr(stt, "get_settings", lambda: settings)
+
+    provider = AsyncMock(
+        return_value=Transcript(
+            text="I need a plumber in Vijayawada",
+            language="en",
+            provider="groq-whisper",
+            confidence=0.92,
+        )
+    )
+
+    monkeypatch.setattr(stt, "_groq_transcribe", provider)
+
+    return provider
+
+
+@pytest.fixture
+def fake_tts(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    async def stream() -> AsyncIterator[dict[str, object]]:
+        yield {"type": "audio", "data": b"fake-audio"}
+
+    communicate = Mock()
+    communicate.stream.side_effect = stream
+
+    constructor = Mock(return_value=communicate)
+
+    monkeypatch.setattr(edge_tts, "Communicate", constructor)
+
+    return constructor
