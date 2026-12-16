@@ -117,3 +117,19 @@ def test_greeting_does_not_include_safety_steps() -> None:
 
     assert result["reply"] == TEMPLATES["en"]["greeting"]
     assert "Safety first:" not in result["reply"]
+
+
+def test_confirmation_reply_formats_service_name() -> None:
+    result = respond_node(
+        {
+            "language": "en",
+            "request": ServiceRequest(
+                service="water_tanker",
+                city="Hyderabad",
+                urgency="today",
+            ),
+        }
+    )
+
+    assert "water tanker" in result["reply"]
+    assert "water_tanker" not in result["reply"]

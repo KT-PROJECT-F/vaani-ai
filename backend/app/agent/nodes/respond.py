@@ -30,8 +30,6 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "thanks": "आपका स्वागत है! अगर आपको किसी घरेलू सेवा की ज़रूरत हो, तो बताइए।",
     },
 }
-
-
 SAFETY_HEADERS = {
     "en": "Safety first:",
     "te": "ముందుగా భద్రత:",
@@ -61,7 +59,7 @@ def respond_node(state: AgentState) -> AgentState:
         reply = templates["ask_city"]
     else:
         reply = templates["ok"].format(
-            service=request.service,
+            service=request.service.replace("_", " "),
             city=request.city,
             urgency=request.urgency,
         )
