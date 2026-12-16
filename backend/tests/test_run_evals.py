@@ -45,6 +45,7 @@ def write_dataset(
             "text": f"Test request {i}",
             "language": "en",
             "expected": {
+                "intent": "service_request",
                 "service": "plumber",
                 "urgency": "today",
                 "city": "Hyderabad",
@@ -297,6 +298,7 @@ def test_main_writes_json_report_with_language_field_counts(
                 "urgency": "today",
                 "city": "Hyderabad",
                 "area": "Madhapur",
+                "intent": "service_request",
             },
         },
         {
@@ -307,6 +309,7 @@ def test_main_writes_json_report_with_language_field_counts(
                 "service": "electrician",
                 "urgency": "emergency",
                 "city": "Hyderabad",
+                "intent": "service_request",
             },
         },
         {
@@ -317,6 +320,7 @@ def test_main_writes_json_report_with_language_field_counts(
                 "service": "plumber",
                 "urgency": "today",
                 "city": "Vijayawada",
+                "intent": "service_request",
             },
         },
     ]
@@ -349,12 +353,37 @@ def test_main_writes_json_report_with_language_field_counts(
     assert report["case_count"] == 3
     assert report["overall_accuracy"] == pytest.approx(0.7)
 
-    assert report["languages"]["en"]["service"] == {"correct": 1, "total": 2}
-    assert report["languages"]["en"]["city"] == {"correct": 2, "total": 2}
-    assert report["languages"]["en"]["area"] == {"correct": 1, "total": 1}
-    assert report["languages"]["en"]["time_window"] == {"correct": 0, "total": 0}
-    assert report["languages"]["hi"]["city"] == {"correct": 0, "total": 1}
-    assert report["languages"]["hi"]["time_window"] == {"correct": 0, "total": 0}
+    assert report["extraction"]["languages"]["en"]["service"] == {
+        "correct": 1,
+        "total": 2,
+    }
+    assert report["extraction"]["languages"]["en"]["city"] == {
+        "correct": 2,
+        "total": 2,
+    }
+    assert report["extraction"]["languages"]["en"]["area"] == {
+        "correct": 1,
+        "total": 1,
+    }
+    assert report["extraction"]["languages"]["en"]["time_window"] == {
+        "correct": 0,
+        "total": 0,
+    }
+    assert report["extraction"]["languages"]["hi"]["city"] == {
+        "correct": 0,
+        "total": 1,
+    }
+    assert report["extraction"]["languages"]["hi"]["time_window"] == {
+        "correct": 0,
+        "total": 0,
+    }
+
+    # Intent and extraction are reported separately.
+    assert report["intent"]["correct"] == 3
+    assert report["intent"]["total"] == 3
+    assert report["intent"]["accuracy"] == pytest.approx(1.0)
+    assert report["extraction"]["service_request_cases"] == 3
+    assert report["extraction"]["overall_accuracy"] == pytest.approx(0.7)
 
 
 def test_main_does_not_write_json_without_json_option(
@@ -375,3 +404,218 @@ def test_does_not_detect_daily_limit_without_rate_limit() -> None:
     error = RuntimeError("tokens per day information unavailable")
 
     assert run_evals.is_daily_limit_error(error) is False
+
+
+def write_custom_dataset(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cases: list[dict],
+) -> None:
+    dataset = tmp_path / "custom_dataset.jsonl"
+    dataset.write_text(
+        "\n".join(json.dumps(case) for case in cases),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(run_evals, "DATASET", dataset)
+
+
+def test_intent_scoring_skips_non_service_extraction_and_writes_json(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cases = [
+        {
+            "id": "en-001",
+            "text": "Hello",
+            "language": "en",
+            "expected": {"intent": "greeting"},
+        },
+        {
+            "id": "hi-001",
+            "text": "Thank you",
+            "language": "hi",
+            "expected": {"intent": "thanks"},
+        },
+        {
+            "id": "te-001",
+            "text": "Need a plumber",
+            "language": "te",
+            "expected": {
+                "intent": "service_request",
+                "service": "plumber",
+            },
+        },
+        {
+            "id": "mixed-001",
+            "text": "Weather question",
+            "language": "mixed",
+            "expected": {"intent": "other"},
+        },
+    ]
+
+    write_custom_dataset(tmp_path, monkeypatch, cases)
+
+    predictions = {
+        "Hello": "greeting",
+        "Thank you": "greeting",
+        "Need a plumber": "service_request",
+        "Weather question": "other",
+    }
+
+    monkeypatch.setattr(
+        run_evals,
+        "classify_intent",
+        lambda text: predictions[text],
+    )
+
+    extraction_calls = []
+
+    def fake_extract(text: str) -> SimpleNamespace:
+        extraction_calls.append(text)
+        return make_result(service="plumber")
+
+    monkeypatch.setattr(run_evals, "make_structured_extractor", lambda: None)
+    monkeypatch.setattr(run_evals, "rule_based_extract", fake_extract)
+
+    output = tmp_path / "intent-report.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["run_evals.py", "--delay", "0", "--json", str(output)],
+    )
+
+    assert run_evals.main() == 0
+
+    captured = capsys.readouterr().out
+
+    # Only the service-request case should be extracted.
+    assert extraction_calls == ["Need a plumber"]
+
+    # Three of four intent predictions are correct.
+    assert "Intent accuracy: 3/4 (75.0%)" in captured
+
+    # Check the misclassification format.
+    assert "hi-001: thanks -> greeting" in captured
+
+    report = json.loads(output.read_text(encoding="utf-8"))
+
+    # Intent and extraction data must be separate.
+    assert report["intent"]["correct"] == 3
+    assert report["intent"]["total"] == 4
+    assert report["intent"]["accuracy"] == pytest.approx(0.75)
+
+    assert report["intent"]["by_language"]["en"] == {
+        "correct": 1,
+        "total": 1,
+    }
+    assert report["intent"]["by_language"]["hi"] == {
+        "correct": 0,
+        "total": 1,
+    }
+    assert report["intent"]["by_language"]["te"] == {
+        "correct": 1,
+        "total": 1,
+    }
+    assert report["intent"]["by_language"]["mixed"] == {
+        "correct": 1,
+        "total": 1,
+    }
+
+    assert report["intent"]["misclassifications"] == ["hi-001: thanks -> greeting"]
+
+    assert report["extraction"]["service_request_cases"] == 1
+    assert report["extraction"]["fields"]["service"] == {
+        "correct": 1,
+        "total": 1,
+    }
+
+
+def test_does_not_initialize_extractor_without_service_cases(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cases = [
+        {
+            "id": "en-001",
+            "text": "Hello",
+            "language": "en",
+            "expected": {"intent": "greeting"},
+        },
+        {
+            "id": "hi-001",
+            "text": "Thank you",
+            "language": "hi",
+            "expected": {"intent": "thanks"},
+        },
+    ]
+
+    write_custom_dataset(tmp_path, monkeypatch, cases)
+
+    monkeypatch.setattr(
+        run_evals,
+        "classify_intent",
+        lambda text: "greeting" if text == "Hello" else "thanks",
+    )
+
+    def unexpected_extractor() -> None:
+        pytest.fail("Extractor should not be initialized without service cases")
+
+    def unexpected_extraction(text: str) -> SimpleNamespace:
+        pytest.fail(f"Unexpected extraction call for: {text}")
+
+    monkeypatch.setattr(
+        run_evals,
+        "make_structured_extractor",
+        unexpected_extractor,
+    )
+    monkeypatch.setattr(
+        run_evals,
+        "rule_based_extract",
+        unexpected_extraction,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["run_evals.py", "--delay", "0"],
+    )
+
+    assert run_evals.main() == 0
+
+
+def test_load_cases_rejects_missing_expected_intent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cases = [
+        {
+            "id": "en-099",
+            "text": "Hello",
+            "language": "en",
+            "expected": {},
+        }
+    ]
+
+    write_custom_dataset(tmp_path, monkeypatch, cases)
+
+    with pytest.raises(ValueError, match="en-099: missing expected.intent"):
+        run_evals.load_cases()
+
+
+def test_load_cases_rejects_invalid_expected_intent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cases = [
+        {
+            "id": "hi-099",
+            "text": "Hello",
+            "language": "hi",
+            "expected": {"intent": "unknown_intent"},
+        }
+    ]
+
+    write_custom_dataset(tmp_path, monkeypatch, cases)
+
+    with pytest.raises(ValueError, match="hi-099: invalid expected.intent"):
+        run_evals.load_cases()

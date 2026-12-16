@@ -1,10 +1,11 @@
 """Request and response models for the public API. Frontend types mirror these."""
 
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agent.schemas import Language, ServiceRequest
+from app.agent.schemas import Language, ServiceRequest, Urgency
 
 
 class ChatIn(BaseModel):
@@ -41,3 +42,27 @@ class ProviderOut(BaseModel):
     rating: float
     price_min: int
     price_max: int
+
+
+class ProviderSlotOut(BaseModel):
+    slot_id: int
+    starts_at: datetime
+    ends_at: datetime
+
+
+class BookingIn(BaseModel):
+    provider_id: int = Field(gt=0)
+    slot_id: int = Field(gt=0)
+    service: str = Field(min_length=1, max_length=40)
+    city: str = Field(min_length=1, max_length=60)
+    area: str | None = Field(default=None, max_length=120)
+    problem: str = Field(min_length=1, max_length=2000)
+    urgency: Urgency
+    session_id: UUID | None = None
+
+
+class BookingOut(BaseModel):
+    booking_id: int
+    status: str
+    provider: ProviderOut
+    slot: ProviderSlotOut

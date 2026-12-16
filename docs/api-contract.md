@@ -192,6 +192,10 @@ The `/voice` endpoint follows the same session behavior as `/chat`.
 3. If a valid UUID does not match an existing session, the API returns HTTP 404.
 4. If `session_id` is not a valid UUID, the API returns HTTP 422.
 
+Session reuse preserves the session identifier and database record.
+The current agent graph processes each transcript independently and
+does not yet retain conversational context across voice turns.
+
 To reuse a session, include its UUID as another multipart form field:
 
 ```bash
@@ -299,7 +303,7 @@ standard request validation error format.
 
 **No speech detected — HTTP 422**
 
-Expected when the transcription provider returns no transcript. Actual response not captured.
+Returned when the transcription provider returns an empty transcript.
 
 ```json
 {
@@ -309,7 +313,8 @@ Expected when the transcription provider returns no transcript. Actual response 
 
 **Speech-to-text unavailable — HTTP 503**
 
-Returned when no speech-to-text provider is available.
+Returned when no speech-to-text provider is available, including when Groq
+Whisper times out and local fallback is disabled.
 
 Request:
 
@@ -324,6 +329,25 @@ Response:
   "detail": "No speech-to-text provider available. Set GROQ_API_KEY."
 }
 ```
+
+**Text-to-speech failure or timeout — HTTP 200**
+
+If text-to-speech synthesis fails or times out, the API still returns
+a successful response containing the transcript, session ID, language,
+structured service request, and text reply.
+
+The `reply_audio_base64` field is `null`.
+
+Relevant response fields:
+
+```json
+{
+  "reply": "Got it. Looking for a plumber in Vijayawada (flexible).",
+  "reply_audio_base64": null
+}
+```
+
+Clients should display the text reply even when audio is unavailable.
 
 ## 4. GET /api/v1/providers
 
@@ -449,6 +473,116 @@ Response:
   ]
 }
 ```
+
+## 5. GET /api/v1/providers/{provider_id}/slots
+
+Returns up to 20 future, unbooked slots for a provider, ordered by start time.
+
+**Request**
+
+```bash
+curl -i http://localhost:8000/api/v1/providers/44/slots
+```
+
+**Success response — HTTP 200**
+
+```json
+[
+  {
+    "slot_id": 101,
+    "starts_at": "2026-12-16T09:00:00Z",
+    "ends_at": "2026-12-16T10:00:00Z"
+  }
+]
+```
+
+**Unknown provider — HTTP 404**
+
+Returned when `provider_id` does not identify a provider.
+
+## 6. POST /api/v1/bookings
+
+Books a future slot for the specified provider. Booking the slot and marking it unavailable
+happen atomically, so only one request can book a given slot.
+
+**Request**
+
+```bash
+curl -i -X POST http://localhost:8000/api/v1/bookings \
+  -H "Content-Type: application/json" \
+  -d '{
+    "provider_id": 44,
+    "slot_id": 101,
+    "service": "plumber",
+    "city": "Vijayawada",
+    "area": "Patamata",
+    "problem": "Leaking kitchen tap",
+    "urgency": "flexible",
+    "session_id": "550e8400-e29b-41d4-a716-446655440000"
+  }'
+```
+
+**Request fields**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| provider_id | integer | Yes | Provider who will perform the service |
+| slot_id | integer | Yes | Future, unbooked slot belonging to the provider |
+| service | string | Yes | Service code; must match the provider |
+| city | string | Yes | Provider's city |
+| area | string or null | No | Requested service area |
+| problem | string | Yes | Description of the issue |
+| urgency | string | Yes | `emergency`, `today`, or `flexible` |
+| session_id | UUID | No | Existing chat session to associate with the booking |
+
+When `session_id` is omitted, the API creates a session and a user linked to it. When a session
+is supplied, its existing user is reused, or a user is created and linked if it does not yet
+have one.
+
+**Success response — HTTP 201**
+
+```json
+{
+  "booking_id": 501,
+  "status": "pending",
+  "provider": {
+    "id": 44,
+    "name": "Ravi Rao",
+    "service_code": "plumber",
+    "city": "Vijayawada",
+    "area": "Patamata",
+    "rating": 4.1,
+    "price_min": 200,
+    "price_max": 600
+  },
+  "slot": {
+    "slot_id": 101,
+    "starts_at": "2026-12-16T09:00:00Z",
+    "ends_at": "2026-12-16T10:00:00Z"
+  }
+}
+```
+
+**Conflict — HTTP 409**
+
+Returned if the slot has already been booked or another request books it concurrently.
+
+```json
+{
+  "detail": "Slot is already booked"
+}
+```
+
+**Not found — HTTP 404**
+
+Returned when the provider, slot, or supplied session does not exist.
+
+**Invalid booking — HTTP 422**
+
+Returned when the slot belongs to a different provider, is in the past, or the service/city
+does not match the provider. Invalid request fields also return FastAPI's standard validation
+error format.
+
 ## Rate limiting
 
 The public API endpoints have per-IP rate limits:
@@ -458,12 +592,14 @@ The public API endpoints have per-IP rate limits:
 | POST `/api/v1/chat` | 20 requests per minute |
 | POST `/api/v1/voice` | 10 requests per minute |
 | GET `/api/v1/providers` | 60 requests per minute |
+| GET `/api/v1/providers/{provider_id}/slots` | 60 requests per minute |
+| POST `/api/v1/bookings` | 60 requests per minute |
 
 These limits can be configured using the following environment variables:
 
 - `CHAT_RATE_LIMIT`
 - `VOICE_RATE_LIMIT`
-- `PROVIDERS_RATE_LIMIT`
+- `PROVIDERS_RATE_LIMIT` (provider search, slot listing, and booking creation)
 
 **Rate limit exceeded — HTTP 429**
 
