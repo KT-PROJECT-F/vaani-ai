@@ -1,12 +1,11 @@
 """The LangGraph agent.
 
-Starter graph:  detect_language -> extract_details -> safety_check -> respond
-
-Target graph (week 5) is in docs/architecture.md. Add one node per PR.
+Greetings and thanks go directly to response generation.
+Service requests and other messages go through extraction and safety checks.
 """
 
 from functools import lru_cache
-from typing import cast
+from typing import Literal, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -18,6 +17,17 @@ from app.agent.nodes.respond import respond_node
 from app.agent.nodes.safety import safety_check_node
 from app.agent.state import AgentState
 from app.llm.router import make_structured_extractor
+
+
+def route_after_intent(
+    state: AgentState,
+) -> Literal["respond", "extract_details"]:
+    """Choose the next node based on the classified intent."""
+    if state.get("intent") in ("greeting", "thanks"):
+        return "respond"
+
+    # Service requests and other messages use the normal service flow.
+    return "extract_details"
 
 
 def build_graph(extractor: Extractor | None = None) -> CompiledStateGraph:
@@ -33,7 +43,16 @@ def build_graph(extractor: Extractor | None = None) -> CompiledStateGraph:
 
     graph.add_edge(START, "detect_language")
     graph.add_edge("detect_language", "classify_intent")
-    graph.add_edge("classify_intent", "extract_details")
+
+    graph.add_conditional_edges(
+        "classify_intent",
+        route_after_intent,
+        {
+            "respond": "respond",
+            "extract_details": "extract_details",
+        },
+    )
+
     graph.add_edge("extract_details", "safety_check")
     graph.add_edge("safety_check", "respond")
     graph.add_edge("respond", END)

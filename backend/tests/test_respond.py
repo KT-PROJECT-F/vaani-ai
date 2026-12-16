@@ -1,11 +1,11 @@
 import pytest
 
-from app.agent.nodes.respond import SAFETY_HEADERS, respond_node
+from app.agent.nodes.respond import SAFETY_HEADERS, TEMPLATES, respond_node
 from app.agent.schemas import ServiceRequest
 
 
 @pytest.mark.parametrize(
-    "language,expected_header",
+    ("language", "expected_header"),
     [
         ("en", "Safety first:"),
         ("te", "ముందుగా భద్రత:"),
@@ -68,7 +68,7 @@ def test_reply_without_safety_steps_is_unchanged() -> None:
         }
     )
 
-    assert result["reply"] == ("Got it. Looking for a plumber in Hyderabad (today).")
+    assert result["reply"] == "Got it. Looking for a plumber in Hyderabad (today)."
 
 
 def test_reply_without_safety_steps_has_no_safety_header() -> None:
@@ -81,3 +81,55 @@ def test_reply_without_safety_steps_has_no_safety_header() -> None:
 
     assert "Safety first:" not in result["reply"]
     assert SAFETY_HEADERS["te"] not in result["reply"]
+
+
+@pytest.mark.parametrize(
+    ("language", "intent"),
+    [
+        ("en", "greeting"),
+        ("te", "greeting"),
+        ("hi", "greeting"),
+        ("en", "thanks"),
+        ("te", "thanks"),
+        ("hi", "thanks"),
+    ],
+)
+def test_intent_responses_do_not_require_request(language: str, intent: str) -> None:
+    result = respond_node({"language": language, "intent": intent})
+
+    assert result["reply"] == TEMPLATES[language][intent]
+
+
+def test_missing_request_does_not_raise_key_error() -> None:
+    result = respond_node({"language": "en"})
+
+    assert result["reply"] == TEMPLATES["en"]["ask_service"]
+
+
+def test_greeting_does_not_include_safety_steps() -> None:
+    result = respond_node(
+        {
+            "language": "en",
+            "intent": "greeting",
+            "safety_steps": ["Stay away from the danger area."],
+        }
+    )
+
+    assert result["reply"] == TEMPLATES["en"]["greeting"]
+    assert "Safety first:" not in result["reply"]
+
+
+def test_confirmation_reply_formats_service_name() -> None:
+    result = respond_node(
+        {
+            "language": "en",
+            "request": ServiceRequest(
+                service="water_tanker",
+                city="Hyderabad",
+                urgency="today",
+            ),
+        }
+    )
+
+    assert "water tanker" in result["reply"]
+    assert "water_tanker" not in result["reply"]
