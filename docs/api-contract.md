@@ -583,6 +583,51 @@ Returned when the slot belongs to a different provider, is in the past, or the s
 does not match the provider. Invalid request fields also return FastAPI's standard validation
 error format.
 
+## 7. POST /api/v1/bookings/{booking_id}/cancel
+
+Cancels a pending or confirmed booking and makes its slot available again. Updating the
+booking status and freeing the slot happen atomically.
+
+**Request**
+
+```bash
+curl -i -X POST http://localhost:8000/api/v1/bookings/501/cancel
+```
+
+**Success response — HTTP 200**
+
+The response contains the cancelled booking using the same shape as booking creation:
+
+```json
+{
+  "booking_id": 501,
+  "status": "cancelled",
+  "provider": {
+    "id": 44,
+    "name": "Ravi Rao",
+    "service_code": "plumber",
+    "city": "Vijayawada",
+    "area": "Patamata",
+    "rating": 4.1,
+    "price_min": 200,
+    "price_max": 600
+  },
+  "slot": {
+    "slot_id": 101,
+    "starts_at": "2026-12-16T09:00:00Z",
+    "ends_at": "2026-12-16T10:00:00Z"
+  }
+}
+```
+
+**Not found — HTTP 404**
+
+Returned when `booking_id` does not identify a booking.
+
+**Conflict — HTTP 409**
+
+Returned when the booking is already cancelled or its status does not allow cancellation.
+
 ## Rate limiting
 
 The public API endpoints have per-IP rate limits:
@@ -594,12 +639,13 @@ The public API endpoints have per-IP rate limits:
 | GET `/api/v1/providers` | 60 requests per minute |
 | GET `/api/v1/providers/{provider_id}/slots` | 60 requests per minute |
 | POST `/api/v1/bookings` | 60 requests per minute |
+| POST `/api/v1/bookings/{booking_id}/cancel` | 60 requests per minute |
 
 These limits can be configured using the following environment variables:
 
 - `CHAT_RATE_LIMIT`
 - `VOICE_RATE_LIMIT`
-- `PROVIDERS_RATE_LIMIT` (provider search, slot listing, and booking creation)
+- `PROVIDERS_RATE_LIMIT` (provider search, slot listing, booking creation, and cancellation)
 
 **Rate limit exceeded — HTTP 429**
 
