@@ -1,17 +1,7 @@
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import {
-  createBooking,
-  getProviderSlots,
-} from "../api/client";
-import type {
-  BookingResponse,
-  CreateBookingRequest,
-} from "../api/types";
+import { createBooking, getProviderSlots } from "../api/client";
+import type { BookingResponse, CreateBookingRequest } from "../api/types";
 
 export function useBooking(providerId: number, enabled: boolean) {
   const queryClient = useQueryClient();
@@ -23,21 +13,17 @@ export function useBooking(providerId: number, enabled: boolean) {
   });
 
   const bookingMutation = useMutation({
-    mutationFn: (request: CreateBookingRequest) =>
-      createBooking(request),
+    mutationFn: (request: CreateBookingRequest) => createBooking(request),
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
         queryKey: ["provider-slots", providerId],
       });
     },
 
-    onError: (error) => {
-      if (
-        axios.isAxiosError(error) &&
-        error.response?.status === 409
-      ) {
-        queryClient.invalidateQueries({
+    onError: async (error) => {
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        await queryClient.invalidateQueries({
           queryKey: ["provider-slots", providerId],
         });
       }

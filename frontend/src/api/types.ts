@@ -47,7 +47,7 @@ export interface Provider {
 }
 
 export interface ProviderSlot {
-  id: number;
+  slot_id: number;
   starts_at: string;
   ends_at: string;
 }
@@ -55,6 +55,12 @@ export interface ProviderSlot {
 export interface CreateBookingRequest {
   provider_id: number;
   slot_id: number;
+  service: string;
+  city: string;
+  area?: string | null;
+  problem: string;
+  urgency: Urgency;
+  session_id?: string | null;
 }
 
 export interface BookingResponse {
