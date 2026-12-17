@@ -67,22 +67,22 @@ def test_missing_fields_when_all_fields_are_missing() -> None:
         (
             "location",
             "en",
-            "Which area or location do you need the service in?",
+            "Which city do you need the service in?",
         ),
         (
             "location",
             "te",
-            "మీకు ఏ ప్రాంతంలో సేవ కావాలి?",
+            "మీకు ఏ నగరంలో సేవ కావాలి?",
         ),
         (
             "location",
             "hi",
-            "आपको किस इलाके में सेवा चाहिए?",
+            "आपको किस शहर में सेवा चाहिए?",
         ),
         (
             "location",
             "mixed",
-            "Which area or location do you need the service in?",
+            "Which city do you need the service in?",
         ),
         (
             "time_window",
@@ -117,3 +117,14 @@ def test_clarify_question(
 def test_clarify_question_rejects_unknown_field() -> None:
     with pytest.raises(ValueError, match="Unsupported clarification field"):
         clarify_question("unknown", "en")
+
+
+def test_missing_city_when_area_is_available() -> None:
+    request = ServiceRequest(
+        service="plumber",
+        city=None,
+        area="Benz Circle",
+        time_window="evening",
+    )
+
+    assert missing_fields(request) == ["location"]
