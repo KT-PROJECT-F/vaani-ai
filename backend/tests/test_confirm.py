@@ -22,7 +22,7 @@ def test_english_no(text: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["avunu", "sare", "అవును", "సరే"],
+    ["avunu", "sare", "avunandi", "అవును", "సరే", "అవునండి"],
 )
 def test_telugu_yes(text: str) -> None:
     assert parse_confirmation(text) == "yes"
@@ -38,7 +38,7 @@ def test_telugu_no(text: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["haan", "han", "ha", "हाँ", "हां", "ठीक"],
+    ["haan", "han", "haanji", "हाँ", "हां", "ठीक"],
 )
 def test_hindi_yes(text: str) -> None:
     assert parse_confirmation(text) == "yes"
@@ -46,7 +46,7 @@ def test_hindi_yes(text: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["nahi", "nahin", "नहीं", "नही", "ना"],
+    ["nahi", "nahin", "नहीं", "नही"],
 )
 def test_hindi_no(text: str) -> None:
     assert parse_confirmation(text) == "no"
@@ -173,4 +173,86 @@ def test_repeated_confirmations(
     ],
 )
 def test_ambiguous_phrases(text: str) -> None:
+    assert parse_confirmation(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["ha", "ha ha", "ha ha ha", "ना"],
+)
+def test_ambiguous_confirmation_words(text: str) -> None:
+    assert parse_confirmation(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "no problem",
+        "no problem, book it",
+        "sure, no problem",
+        "NO PROBLEM!",
+        "problem ledu",
+        "problem ledu, book it",
+        "ప్రాబ్లమ్ లేదు",
+        "हाँ, कर दो ना",
+        "theek hai",
+        "haan ji",
+        "हाँ जी",
+        "हां जी",
+        "avunandi please book it",
+        "haanji please confirm",
+        "theek hai, book it",
+        "no problem, no problem",
+    ],
+)
+def test_affirmative_phrases(text: str) -> None:
+    assert parse_confirmation(text) == "yes"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "no problem, no",
+        "no, no problem",
+        "problem ledu vaddu",
+        "theek hai nahi",
+        "haanji no",
+        "avunandi vaddu",
+        "not no problem",
+        "not theek hai",
+        "I am not sure, no problem",
+        "पता नहीं, हाँ",
+    ],
+)
+def test_phrase_conflicts_and_uncertainty(text: str) -> None:
+    assert parse_confirmation(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not yes",
+        "not really sure",
+        "I don't know, okay",
+        "I do not know, yes",
+        "I am not certain, yes",
+        "maybe yes",
+        "maybe no",
+        "perhaps yes",
+        "తెలియదు yes",
+        "teliyadu okay",
+    ],
+)
+def test_uncertainty_overrides_confirmation(text: str) -> None:
+    assert parse_confirmation(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "no no problem problem",
+        "problem problem ledu ledu",
+    ],
+)
+def test_phrase_matching_does_not_join_tokens(text: str) -> None:
     assert parse_confirmation(text) is None
