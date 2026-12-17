@@ -5,8 +5,9 @@ from typing import Any
 
 import pytest
 
+from app.agent.nodes.extract import extract_details_node
 from app.agent.schemas import ServiceRequest
-from app.llm.router import get_chat_models, invoke_structured
+from app.llm.router import get_chat_models, invoke_structured, make_structured_extractor
 
 
 class GroqError(Exception):
@@ -351,6 +352,7 @@ def test_get_chat_models_provider_order(
         enable_local_fallbacks=ollama_enabled,
         ollama_model="llama3.1:8b",
         ollama_base_url="http://localhost:11434",
+        ollama_timeout_seconds=90.0,
     )
 
     monkeypatch.setattr(
@@ -359,10 +361,12 @@ def test_get_chat_models_provider_order(
     )
 
     constructed: list[str] = []
+    constructor_kwargs: dict[str, dict[str, Any]] = {}
 
     def make_provider(name: str) -> Callable[..., FakeModel]:
         def constructor(**kwargs: Any) -> FakeModel:
             constructed.append(name)
+            constructor_kwargs[name] = kwargs
             return FakeModel(result=ServiceRequest(service="plumber"))
 
         return constructor
@@ -384,6 +388,8 @@ def test_get_chat_models_provider_order(
 
     assert constructed == expected_order
     assert len(models) == len(expected_order)
+    if ollama_enabled:
+        assert constructor_kwargs["ollama"]["client_kwargs"] == {"timeout": 90.0}
 
 
 def test_invoke_structured_falls_back_to_ollama_after_two_failures(
@@ -440,3 +446,31 @@ def test_invoke_structured_falls_back_to_ollama_after_two_failures(
     assert result.service == "plumber"
     assert result.city == "Guntur"
     assert attempts == ["groq", "gemini", "ollama"]
+
+
+def test_extract_falls_back_when_all_providers_fail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rule-based extraction runs when Groq, Gemini, and Ollama all fail."""
+    providers = [
+        FakeModel(error=RuntimeError("Groq unavailable")),
+        FakeModel(error=RuntimeError("Gemini unavailable")),
+        FakeModel(error=RuntimeError("Ollama timed out")),
+    ]
+
+    monkeypatch.setattr(
+        "app.llm.router.get_chat_models",
+        lambda kind="fast": providers,
+    )
+
+    extractor = make_structured_extractor()
+
+    result = extract_details_node(
+        {"message": "Kitchen sink is leaking in Guntur"},
+        extractor,
+    )
+
+    request = result["request"]
+    assert isinstance(request, ServiceRequest)
+    assert request.service == "plumber"
+    assert request.city == "Guntur"
