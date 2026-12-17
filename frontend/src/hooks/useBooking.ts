@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { createBooking, getProviderSlots } from "../api/client";
+import {
+  cancelBooking,
+  createBooking,
+  getProviderSlots,
+} from "../api/client";
 import type { BookingResponse, CreateBookingRequest } from "../api/types";
 
 export function useBooking(providerId: number, enabled: boolean) {
@@ -30,6 +34,16 @@ export function useBooking(providerId: number, enabled: boolean) {
     },
   });
 
+  const cancellationMutation = useMutation({
+    mutationFn: (bookingId: number) => cancelBooking(bookingId),
+
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["provider-slots", providerId],
+      });
+    },
+  });
+
   const isSlotTaken =
     axios.isAxiosError(bookingMutation.error) &&
     bookingMutation.error.response?.status === 409;
@@ -46,5 +60,12 @@ export function useBooking(providerId: number, enabled: boolean) {
     bookingError: bookingMutation.error,
     isSlotTaken,
     resetBooking: bookingMutation.reset,
+
+    cancelBooking: cancellationMutation.mutate,
+    isCancelling: cancellationMutation.isPending,
+    cancelledBooking: cancellationMutation.data as
+      | BookingResponse
+      | undefined,
+    cancellationError: cancellationMutation.error,
   };
 }
