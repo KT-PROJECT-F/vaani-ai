@@ -1,4 +1,5 @@
 import sys
+from collections.abc import Callable
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
@@ -325,23 +326,27 @@ def test_preserves_groq_daily_limit_when_gemini_also_fails(
 
 
 @pytest.mark.parametrize(
-    ("ollama_enabled", "expected_order"),
+    ("groq_enabled", "gemini_enabled", "ollama_enabled", "expected_order"),
     [
-        (False, ["groq", "gemini"]),
-        (True, ["groq", "gemini", "ollama"]),
+        (True, True, False, ["groq", "gemini"]),
+        (True, True, True, ["groq", "gemini", "ollama"]),
+        (False, True, True, ["gemini", "ollama"]),
+        (False, False, True, ["ollama"]),
     ],
 )
 def test_get_chat_models_provider_order(
     monkeypatch: pytest.MonkeyPatch,
+    groq_enabled: bool,
+    gemini_enabled: bool,
     ollama_enabled: bool,
     expected_order: list[str],
 ) -> None:
     """Providers are constructed in order; Ollama is conditional."""
     settings = SimpleNamespace(
-        groq_api_key="test-groq-key",
+        groq_api_key="test-groq-key" if groq_enabled else "",
         groq_model_fast="openai/gpt-oss-20b",
         groq_model_smart="openai/gpt-oss-120b",
-        google_api_key="test-google-key",
+        google_api_key="test-google-key" if gemini_enabled else "",
         gemini_model="gemini-3.8-flash",
         enable_local_fallbacks=ollama_enabled,
         ollama_model="llama3.1:8b",
@@ -355,7 +360,7 @@ def test_get_chat_models_provider_order(
 
     constructed: list[str] = []
 
-    def make_provider(name: str):
+    def make_provider(name: str) -> Callable[..., FakeModel]:
         def constructor(**kwargs: Any) -> FakeModel:
             constructed.append(name)
             return FakeModel(result=ServiceRequest(service="plumber"))
