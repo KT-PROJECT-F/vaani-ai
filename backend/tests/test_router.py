@@ -1,9 +1,12 @@
+import sys
+from collections.abc import Callable
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
 
 from app.agent.schemas import ServiceRequest
-from app.llm.router import invoke_structured
+from app.llm.router import get_chat_models, invoke_structured
 
 
 class GroqError(Exception):
@@ -320,3 +323,120 @@ def test_preserves_groq_daily_limit_when_gemini_also_fails(
         )
 
     assert exc_info.value.exceptions == (groq_error, gemini_error)
+
+
+@pytest.mark.parametrize(
+    ("groq_enabled", "gemini_enabled", "ollama_enabled", "expected_order"),
+    [
+        (True, True, False, ["groq", "gemini"]),
+        (True, True, True, ["groq", "gemini", "ollama"]),
+        (False, True, True, ["gemini", "ollama"]),
+        (False, False, True, ["ollama"]),
+    ],
+)
+def test_get_chat_models_provider_order(
+    monkeypatch: pytest.MonkeyPatch,
+    groq_enabled: bool,
+    gemini_enabled: bool,
+    ollama_enabled: bool,
+    expected_order: list[str],
+) -> None:
+    """Providers are constructed in order; Ollama is conditional."""
+    settings = SimpleNamespace(
+        groq_api_key="test-groq-key" if groq_enabled else "",
+        groq_model_fast="openai/gpt-oss-20b",
+        groq_model_smart="openai/gpt-oss-120b",
+        google_api_key="test-google-key" if gemini_enabled else "",
+        gemini_model="gemini-3.8-flash",
+        enable_local_fallbacks=ollama_enabled,
+        ollama_model="llama3.1:8b",
+        ollama_base_url="http://localhost:11434",
+    )
+
+    monkeypatch.setattr(
+        "app.llm.router.get_settings",
+        lambda: settings,
+    )
+
+    constructed: list[str] = []
+
+    def make_provider(name: str) -> Callable[..., FakeModel]:
+        def constructor(**kwargs: Any) -> FakeModel:
+            constructed.append(name)
+            return FakeModel(result=ServiceRequest(service="plumber"))
+
+        return constructor
+
+    groq_module = ModuleType("langchain_groq")
+    groq_module.ChatGroq = make_provider("groq")  # type: ignore[attr-defined]
+
+    gemini_module = ModuleType("langchain_google_genai")
+    gemini_module.ChatGoogleGenerativeAI = make_provider("gemini")  # type: ignore[attr-defined]
+
+    ollama_module = ModuleType("langchain_ollama")
+    ollama_module.ChatOllama = make_provider("ollama")  # type: ignore[attr-defined]
+
+    monkeypatch.setitem(sys.modules, "langchain_groq", groq_module)
+    monkeypatch.setitem(sys.modules, "langchain_google_genai", gemini_module)
+    monkeypatch.setitem(sys.modules, "langchain_ollama", ollama_module)
+
+    models = get_chat_models("fast")
+
+    assert constructed == expected_order
+    assert len(models) == len(expected_order)
+
+
+def test_invoke_structured_falls_back_to_ollama_after_two_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ollama succeeds after both cloud providers fail."""
+    attempts: list[str] = []
+
+    class RecordingModel(FakeModel):
+        def __init__(
+            self,
+            name: str,
+            *,
+            result: Any = None,
+            error: Exception | None = None,
+        ) -> None:
+            super().__init__(result=result, error=error)
+            self.name = name
+
+        def invoke(self, messages: list[Any]) -> Any:
+            attempts.append(self.name)
+            return super().invoke(messages)
+
+    groq = RecordingModel(
+        "groq",
+        error=RuntimeError("Groq daily token limit reached"),
+    )
+    gemini = RecordingModel(
+        "gemini",
+        error=RuntimeError("Gemini quota exhausted"),
+    )
+    ollama = RecordingModel(
+        "ollama",
+        result=ServiceRequest(
+            service="plumber",
+            problem="Kitchen sink leaking",
+            urgency="today",
+            city="Guntur",
+        ),
+    )
+
+    monkeypatch.setattr(
+        "app.llm.router.get_chat_models",
+        lambda kind="fast": [groq, gemini, ollama],
+    )
+
+    result = invoke_structured(
+        ServiceRequest,
+        "system prompt",
+        "Kitchen sink is leaking in Guntur",
+    )
+
+    assert isinstance(result, ServiceRequest)
+    assert result.service == "plumber"
+    assert result.city == "Guntur"
+    assert attempts == ["groq", "gemini", "ollama"]
