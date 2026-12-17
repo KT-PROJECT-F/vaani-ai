@@ -1,6 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Provider, ProviderSlot } from "../api/types";
 import { createBooking, getProviderSlots } from "../api/client";
 import { BookingDialog } from "./BookingDialog";
@@ -34,15 +46,11 @@ const mockSlots: ProviderSlot[] = [
   },
 ];
 
-function renderDialog() {
+function renderDialog(onClose = vi.fn()) {
   const queryClient = new QueryClient({
     defaultOptions: {
-      queries: {
-        retry: false,
-      },
-      mutations: {
-        retry: false,
-      },
+      queries: { retry: false },
+      mutations: { retry: false },
     },
   });
 
@@ -55,7 +63,7 @@ function renderDialog() {
       <BookingDialog
         provider={mockProvider}
         open
-        onClose={vi.fn()}
+        onClose={onClose}
         returnFocusRef={returnFocusRef}
       />
     </QueryClientProvider>,
@@ -140,9 +148,7 @@ describe("BookingDialog", () => {
     expect(slotButton).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(
-      screen.getByRole("button", {
-        name: "Confirm booking",
-      }),
+      screen.getByRole("button", { name: "Confirm booking" }),
     );
 
     await waitFor(() => {
@@ -157,7 +163,9 @@ describe("BookingDialog", () => {
       });
     });
 
-    expect(await screen.findByText("Booking confirmed!")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Booking confirmed!"),
+    ).toBeInTheDocument();
 
     expect(screen.getByText("Booking ID: 123")).toBeInTheDocument();
   });
@@ -165,9 +173,7 @@ describe("BookingDialog", () => {
   it("clears the selected slot and disables confirmation after a 409 conflict", async () => {
     const conflictError = Object.assign(new Error("Conflict"), {
       isAxiosError: true,
-      response: {
-        status: 409,
-      },
+      response: { status: 409 },
     });
 
     vi.mocked(createBooking).mockRejectedValue(conflictError);
@@ -184,9 +190,7 @@ describe("BookingDialog", () => {
     expect(slotButton).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(
-      screen.getByRole("button", {
-        name: "Confirm booking",
-      }),
+      screen.getByRole("button", { name: "Confirm booking" }),
     );
 
     expect(
@@ -199,9 +203,7 @@ describe("BookingDialog", () => {
       expect(slotButton).toHaveAttribute("aria-pressed", "false");
 
       expect(
-        screen.getByRole("button", {
-          name: "Confirm booking",
-        }),
+        screen.getByRole("button", { name: "Confirm booking" }),
       ).toBeDisabled();
     });
 
@@ -249,9 +251,7 @@ describe("BookingDialog", () => {
     });
 
     expect(
-      screen.getByRole("button", {
-        name: "Booking...",
-      }),
+      screen.getByRole("button", { name: "Booking..." }),
     ).toBeDisabled();
 
     resolveBooking?.({
@@ -261,8 +261,115 @@ describe("BookingDialog", () => {
       slot: mockSlots[0],
     });
 
-    expect(await screen.findByText("Booking confirmed!")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Booking confirmed!"),
+    ).toBeInTheDocument();
 
     expect(createBooking).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an empty state and disables confirmation when no slots are available", async () => {
+    vi.mocked(getProviderSlots).mockResolvedValueOnce([]);
+
+    renderDialog();
+
+    expect(
+      await screen.findByText("No free slots in the next days"),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", { name: "Confirm booking" }),
+    ).toBeDisabled();
+  });
+
+  it("shows a slot-loading error and retries the request", async () => {
+    vi.mocked(getProviderSlots)
+      .mockRejectedValueOnce(new Error("Network error"))
+      .mockResolvedValueOnce(mockSlots);
+
+    renderDialog();
+
+    expect(
+      await screen.findByText(
+        "Could not load available slots. Please try again.",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Wed 16 Dec, 10:00 AM",
+      }),
+    ).toBeInTheDocument();
+
+    expect(getProviderSlots).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes the dialog when Escape is pressed", async () => {
+    const onClose = vi.fn();
+
+    renderDialog(onClose);
+
+    await screen.findByRole("button", {
+      name: "Wed 16 Dec, 10:00 AM",
+    });
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not close the dialog when Escape is pressed during booking", async () => {
+    const onClose = vi.fn();
+
+    let resolveBooking:
+      | ((value: {
+          booking_id: number;
+          status: string;
+          provider: Provider;
+          slot: ProviderSlot;
+        }) => void)
+      | undefined;
+
+    vi.mocked(createBooking).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveBooking = resolve;
+        }),
+    );
+
+    renderDialog(onClose);
+
+    const slotButton = await screen.findByRole("button", {
+      name: "Wed 16 Dec, 10:00 AM",
+    });
+
+    fillBookingDetails();
+    fireEvent.click(slotButton);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm booking" }),
+    );
+
+    await waitFor(() => {
+      expect(createBooking).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    resolveBooking?.({
+      booking_id: 125,
+      status: "confirmed",
+      provider: mockProvider,
+      slot: mockSlots[0],
+    });
+
+    expect(
+      await screen.findByText("Booking confirmed!"),
+    ).toBeInTheDocument();
   });
 });

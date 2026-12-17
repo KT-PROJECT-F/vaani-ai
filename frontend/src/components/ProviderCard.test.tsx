@@ -1,8 +1,20 @@
-
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { ProviderCard } from "./ProviderCard";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Provider } from "../api/types";
+import { getProviderSlots } from "../api/client";
+import { ProviderCard } from "./ProviderCard";
+
+vi.mock("../api/client", () => ({
+  getProviderSlots: vi.fn(),
+  createBooking: vi.fn(),
+}));
 
 const mockProvider: Provider = {
   id: 1,
@@ -15,6 +27,37 @@ const mockProvider: Provider = {
   price_max: 600,
 };
 
+const secondMockProvider: Provider = {
+  id: 2,
+  name: "Sita Devi",
+  service_code: "electrician",
+  city: "Vijayawada",
+  area: "Benz Circle",
+  rating: 4.8,
+  price_min: 300,
+  price_max: 700,
+};
+
+function renderWithQueryClient(ui: ReactNode) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      {ui}
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getProviderSlots).mockResolvedValue([]);
+});
+
 afterEach(() => {
   cleanup();
 });
@@ -23,7 +66,9 @@ describe("ProviderCard", () => {
   it("displays the provider name", () => {
     render(<ProviderCard provider={mockProvider} />);
 
-    expect(screen.getByRole("heading", { name: "Ravi Rao" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Ravi Rao" }),
+    ).toBeInTheDocument();
   });
 
   it("displays the provider area", () => {
@@ -64,6 +109,38 @@ describe("ProviderCard", () => {
 
     expect(
       screen.getByRole("heading", { name: "Ravi Rao", level: 4 }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a Book button on each provider card", () => {
+    render(
+      <>
+        <ProviderCard provider={mockProvider} />
+        <ProviderCard provider={secondMockProvider} />
+      </>,
+    );
+
+    expect(
+      screen.getAllByRole("button", { name: "Book" }),
+    ).toHaveLength(2);
+  });
+
+  it("opens the booking dialog with the selected provider name", async () => {
+    renderWithQueryClient(
+      <>
+        <ProviderCard provider={mockProvider} />
+        <ProviderCard provider={secondMockProvider} />
+      </>,
+    );
+
+    const bookButtons = screen.getAllByRole("button", {
+      name: "Book",
+    });
+
+    fireEvent.click(bookButtons[1]);
+
+    expect(
+      await screen.findByRole("dialog", { name: "Book Sita Devi" }),
     ).toBeInTheDocument();
   });
 });
