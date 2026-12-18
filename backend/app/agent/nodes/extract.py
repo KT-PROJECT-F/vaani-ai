@@ -192,6 +192,7 @@ EMERGENCY_WORDS = [
     "आग",
     "धुआँ",
 ]
+
 TODAY_WORDS = [
     "urgent",
     "today",
@@ -206,6 +207,7 @@ TODAY_WORDS = [
     "अभी",
     "आज",
 ]
+
 TIME_WORDS = {
     "morning": "morning",
     "afternoon": "afternoon",
@@ -217,23 +219,48 @@ TIME_WORDS = {
 }
 
 
+def find_matches(text: str, word: str) -> list[tuple[int, int]]:
+    """Return matching spans using the shared keyword-matching rules.
+
+    English words match whole words plus simple endings ("leak" matches
+    "leaking"). Telugu and Hindi words match as substrings because suffixes
+    attach to them.
+    """
+    lowered = text.lower()
+    lowered_word = word.lower()
+
+    if lowered_word.isascii():
+        pattern = re.compile(rf"\b{re.escape(lowered_word)}(s|es|ing|ed)?\b")
+        return [(match.start(), match.end()) for match in pattern.finditer(lowered)]
+
+    matches: list[tuple[int, int]] = []
+    start = 0
+
+    while True:
+        position = lowered.find(lowered_word, start)
+
+        if position == -1:
+            break
+
+        matches.append((position, position + len(lowered_word)))
+        start = position + 1
+
+    return matches
+
+
 def contains(text: str, word: str) -> bool:
-    """English words match whole words plus simple endings ("leak" matches "leaking",
-    but "now" does not match "know" and "ac" does not match "account").
-    Telugu and Hindi words match as substrings, because suffixes attach to them
-    (for example గుంటూరుకి contains గుంటూరు)."""
-    if word.isascii():
-        return re.search(rf"\b{re.escape(word)}(s|es|ing|ed)?\b", text) is not None
-    return word in text
+    """Return whether a word matches using the shared matching rules."""
+    return bool(find_matches(text, word))
 
 
 def contains_any(text: str, words: list[str]) -> bool:
-    return any(contains(text, w) for w in words)
+    return any(contains(text, word) for word in words)
 
 
 def rule_based_extract(text: str) -> ServiceRequest:
     lowered = text.lower()
     service: ServiceType = "unknown"
+
     for candidate, words in SERVICE_KEYWORDS:
         if contains_any(lowered, words):
             service = candidate
@@ -252,7 +279,10 @@ def rule_based_extract(text: str) -> ServiceRequest:
     else:
         urgency = "flexible"
 
-    time_window = next((v for k, v in TIME_WORDS.items() if contains(lowered, k)), None)
+    time_window = next(
+        (value for keyword, value in TIME_WORDS.items() if contains(lowered, keyword)),
+        None,
+    )
 
     return ServiceRequest(
         service=service,
@@ -265,9 +295,11 @@ def rule_based_extract(text: str) -> ServiceRequest:
 
 def extract_details_node(state: AgentState, extractor: Extractor | None) -> AgentState:
     text = state["message"]
+
     if extractor is not None:
         try:
             return {"request": extractor(text)}
         except Exception:
             logger.exception("LLM extraction failed, using rule-based extractor")
+
     return {"request": rule_based_extract(text)}
