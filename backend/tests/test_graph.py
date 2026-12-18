@@ -1,6 +1,7 @@
 import pytest
 
 from app.agent.graph import build_graph, route_after_intent
+from app.agent.nodes.clarify import clarify_question
 from app.agent.schemas import ServiceRequest
 
 
@@ -23,16 +24,25 @@ def test_route_after_intent_missing() -> None:
 
 def test_graph_with_rule_based_extractor() -> None:
     result = build_graph().invoke({"message": "Need a plumber in Guntur today"})
+
     assert result["language"] == "en"
     assert result["request"].service == "plumber"
-    assert "Guntur" in result["reply"]
+    assert result["request"].city == "Guntur"
+    assert result["request"].urgency == "today"
+    assert result["reply"] == clarify_question("time_window", "en")
 
 
 def test_graph_uses_injected_extractor() -> None:
     def fake_llm(text: str) -> ServiceRequest:
-        return ServiceRequest(service="carpenter", city="Tirupati", urgency="flexible")
+        return ServiceRequest(
+            service="carpenter",
+            city="Tirupati",
+            urgency="flexible",
+            time_window="evening",
+        )
 
     result = build_graph(fake_llm).invoke({"message": "anything"})
+
     assert result["request"].service == "carpenter"
 
 
@@ -41,11 +51,13 @@ def test_graph_falls_back_when_extractor_fails() -> None:
         raise TimeoutError("rate limited")
 
     result = build_graph(broken).invoke({"message": "electrician in Hyderabad"})
+
     assert result["request"].service == "electrician"
 
 
 def test_safety_first_for_gas() -> None:
     result = build_graph().invoke({"message": "I smell gas in my kitchen in Vijayawada"})
+
     assert result["request"].urgency == "emergency"
     assert result["safety_steps"]
     assert result["reply"].startswith("Safety first")
@@ -53,8 +65,17 @@ def test_safety_first_for_gas() -> None:
 
 def test_asks_for_city_in_telugu() -> None:
     result = build_graph().invoke({"message": "ప్లంబర్ కావాలి"})
+
     assert result["language"] == "te"
-    assert "ఊరు" in result["reply"]
+    assert result["reply"] == clarify_question("location", "te")
+
+
+def test_asks_for_time_window_when_service_and_city_are_present() -> None:
+    result = build_graph().invoke({"message": "Need a plumber in Guntur"})
+
+    assert result["request"].service == "plumber"
+    assert result["request"].city == "Guntur"
+    assert result["reply"] == clarify_question("time_window", "en")
 
 
 @pytest.mark.parametrize(
@@ -124,6 +145,7 @@ def test_service_request_still_uses_extractor() -> None:
             service="plumber",
             city="Guntur",
             urgency="flexible",
+            time_window="evening",
         )
 
     result = build_graph(fake_extractor).invoke({"message": "hi, my tap is leaking in Guntur"})
@@ -135,10 +157,12 @@ def test_service_request_still_uses_extractor() -> None:
 
 def test_graph_classifies_other() -> None:
     result = build_graph().invoke({"message": "What is the weather?"})
+
     assert result["intent"] == "other"
 
 
 def test_graph_classifies_emergency_as_service_request() -> None:
     result = build_graph().invoke({"message": "There is a fire in my kitchen"})
+
     assert result["intent"] == "service_request"
     assert result["request"].urgency == "emergency"
