@@ -7,8 +7,10 @@ import { ResultCard } from "./ResultCard";
 export const LOW_CONFIDENCE_HINT =
   "Low speech confidence. Please check or edit this transcript.";
 
-function formatLanguage(language: string): string {
-  const normalized = language.trim().toLowerCase();
+function getLanguageLabel(language: string | null | undefined): string | null {
+  const normalized = language?.trim().toLowerCase();
+
+  if (!normalized) return null;
 
   const languages: Record<string, string> = {
     te: "Telugu",
@@ -114,6 +116,11 @@ export function ChatMessage({
     setDraft("");
   }
 
+  const languageLabel =
+    message.source === "voice"
+      ? getLanguageLabel(message.stt_language)
+      : null;
+
   return (
     <div className="flex w-full justify-end">
       <div className="max-w-[85%] rounded-2xl bg-indigo-600 p-3 text-white">
@@ -153,12 +160,11 @@ export function ChatMessage({
           <>
             <p className="whitespace-pre-wrap break-words">{message.text}</p>
 
-            {message.source === "voice" &&
-              message.stt_language?.trim() && (
-                <p className="mt-2 text-xs text-indigo-100">
-                  Language: {formatLanguage(message.stt_language)}
-                </p>
-              )}
+            {message.source === "voice" && languageLabel && (
+              <p className="mt-2 text-xs text-indigo-100">
+                Language: {languageLabel}
+              </p>
+            )}
 
             {message.source === "voice" &&
               message.stt_confidence != null &&
