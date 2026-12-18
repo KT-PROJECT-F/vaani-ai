@@ -1,8 +1,8 @@
 """Split a message into distinct service requests.
 
-Emergency urgency is clause-local: clauses are separated by punctuation or
-common English, Telugu, and Hindi conjunctions. Every service mentioned in a
-clause containing an emergency keyword is marked emergency. Other services
+Emergency urgency is assigned to services mentioned in a clause containing
+an emergency keyword. If an emergency clause contains no service, its
+urgency is propagated to all services in the message. Other services
 receive the message's non-emergency urgency (today or flexible).
 """
 
@@ -14,6 +14,7 @@ from app.agent.nodes.extract import (
     SERVICE_KEYWORDS,
     TODAY_WORDS,
     contains_any,
+    find_matches,
     rule_based_extract,
 )
 from app.agent.schemas import ServiceRequest, ServiceType
@@ -36,27 +37,12 @@ class _ServiceData:
 
 def _keyword_matches(text: str) -> list[tuple[int, int, ServiceType]]:
     """Find keyword matches, preferring longer overlapping matches."""
-    lowered = text.lower()
     candidates: list[tuple[int, int, ServiceType]] = []
 
     for service, keywords in SERVICE_KEYWORDS:
         for keyword in keywords:
-            word = keyword.lower()
-
-            if word.isascii():
-                pattern = re.compile(rf"\b{re.escape(word)}(s|es|ing|ed)?\b")
-                for match in pattern.finditer(lowered):
-                    candidates.append((match.start(), match.end(), service))
-            else:
-                start = 0
-                while True:
-                    position = lowered.find(word, start)
-
-                    if position == -1:
-                        break
-
-                    candidates.append((position, position + len(word), service))
-                    start = position + 1
+            for start, end in find_matches(text, keyword):
+                candidates.append((start, end, service))
 
     # Earlier positions first; longer matches win when spans overlap.
     candidates.sort(key=lambda item: (item[0], -(item[1] - item[0])))
@@ -104,11 +90,11 @@ def split_services(text: str) -> list[ServiceRequest]:
 
     City, area, and time window are copied from the whole-message extractor.
 
-    Emergency urgency is assigned only to services mentioned in a clause
-    containing an emergency keyword. If multiple services occur in the same
-    emergency clause, all of them are marked emergency. Services in other
-    clauses retain the whole message's non-emergency urgency (today or
-    flexible).
+    Emergency urgency is assigned to services mentioned in a clause
+    containing an emergency keyword. If an emergency clause contains no
+    service, its urgency is propagated to all services in the message.
+    Services in other clauses retain the whole message's non-emergency
+    urgency (today or flexible).
     """
     base_request = rule_based_extract(text)
     matches = _keyword_matches(text)
@@ -120,6 +106,13 @@ def split_services(text: str) -> list[ServiceRequest]:
         return [base_request]
 
     clauses = _clauses(text)
+
+    # An emergency clause without a service must not lose its urgency.
+    unassigned_emergency = any(
+        contains_any(content.lower(), EMERGENCY_WORDS)
+        and not any(start <= match_start < end for match_start, _, _ in matches)
+        for start, end, content in clauses
+    )
 
     # Preserve first occurrence order and collect each service's clauses.
     service_data: dict[ServiceType, _ServiceData] = {}
@@ -166,7 +159,7 @@ def split_services(text: str) -> list[ServiceRequest]:
             ServiceRequest(
                 service=service,
                 problem="; ".join(data.problems),
-                urgency=("emergency" if data.emergency else normal_urgency),
+                urgency=("emergency" if data.emergency or unassigned_emergency else normal_urgency),
                 city=base_request.city,
                 area=base_request.area,
                 time_window=base_request.time_window,
