@@ -57,7 +57,13 @@ def get_chat_models(kind: str = "fast") -> list[BaseChatModel]:
     if s.enable_local_fallbacks:
         from langchain_ollama import ChatOllama
 
-        models.append(ChatOllama(model=s.ollama_model, base_url=s.ollama_base_url))
+        models.append(
+            ChatOllama(
+                model=s.ollama_model,
+                base_url=s.ollama_base_url,
+                client_kwargs={"timeout": s.ollama_timeout_seconds},
+            )
+        )
 
     return models
 
