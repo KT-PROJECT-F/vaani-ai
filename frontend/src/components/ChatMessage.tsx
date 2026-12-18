@@ -3,6 +3,7 @@ import type { ChatResponse } from "../api/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ResultCard } from "./ResultCard";
+import { QuickReplies } from "./QuickReplies";
 
 export type ChatMessageData =
   | {
@@ -46,12 +47,16 @@ export type NewChatMessage =
 interface ChatMessageProps {
   message: ChatMessageData;
   onEditSubmit: (text: string) => void;
+  onQuickReply?: (text: string) => void;
+  showQuickReplies?: boolean;
   disabled?: boolean;
 }
 
 export function ChatMessage({
   message,
   onEditSubmit,
+  onQuickReply = () => {},
+  showQuickReplies = false,
   disabled = false,
 }: ChatMessageProps) {
   const [editing, setEditing] = useState(false);
@@ -62,6 +67,13 @@ export function ChatMessage({
       <div className="flex w-full justify-start">
         <div className="w-full max-w-full">
           <ResultCard result={message.result} />
+          {showQuickReplies && (
+            <QuickReplies
+              request={message.result.request}
+              onSelect={onQuickReply}
+              disabled={disabled}
+            />
+          )}
         </div>
       </div>
     );
