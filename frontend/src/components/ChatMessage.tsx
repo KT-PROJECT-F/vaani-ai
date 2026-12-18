@@ -1,8 +1,29 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import type { ChatResponse } from "../api/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ResultCard } from "./ResultCard";
+
+export const LOW_CONFIDENCE_HINT =
+  "Low speech confidence. Please check or edit this transcript.";
+
+function formatLanguage(language: string): string {
+  const normalized = language.trim().toLowerCase();
+
+  const languages: Record<string, string> = {
+    te: "Telugu",
+    telugu: "Telugu",
+    hi: "Hindi",
+    hindi: "Hindi",
+    en: "English",
+    english: "English",
+  };
+
+  return (
+    languages[normalized] ||
+    normalized.charAt(0).toUpperCase() + normalized.slice(1)
+  );
+}
 
 export type ChatMessageData =
   | {
@@ -67,10 +88,12 @@ export function ChatMessage({
     );
   }
 
-  function handleEdit() {
-    if (message.role !== "user" || message.source !== "voice") return;
+  const userMessage = message;
 
-    setDraft(message.text);
+  function handleEdit() {
+    if (userMessage.source !== "voice") return;
+
+    setDraft(userMessage.text);
     setEditing(true);
   }
 
@@ -82,12 +105,7 @@ export function ChatMessage({
   function handleSend() {
     const trimmedText = draft.trim();
 
-    if (
-      !trimmedText ||
-      disabled ||
-      message.role !== "user" ||
-      message.source !== "voice"
-    ) {
+    if (!trimmedText || disabled || userMessage.source !== "voice") {
       return;
     }
 
@@ -135,17 +153,18 @@ export function ChatMessage({
           <>
             <p className="whitespace-pre-wrap break-words">{message.text}</p>
 
-            {message.source === "voice" && message.stt_language && (
-              <p className="mt-2 text-xs text-indigo-100">
-                Language: {message.stt_language}
-              </p>
-            )}
+            {message.source === "voice" &&
+              message.stt_language?.trim() && (
+                <p className="mt-2 text-xs text-indigo-100">
+                  Language: {formatLanguage(message.stt_language)}
+                </p>
+              )}
 
             {message.source === "voice" &&
               message.stt_confidence != null &&
               message.stt_confidence < 0.6 && (
                 <p className="mt-2 text-xs text-amber-100">
-                  Low speech confidence. Please check or edit this transcript.
+                  {LOW_CONFIDENCE_HINT}
                 </p>
               )}
 
