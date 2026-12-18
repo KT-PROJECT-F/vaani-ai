@@ -451,11 +451,22 @@ def test_invoke_structured_falls_back_to_ollama_after_two_failures(
 def test_extract_falls_back_when_all_providers_fail(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Rule-based extraction runs when Groq, Gemini, and Ollama all fail."""
+    """Rule-based extraction runs only after all providers fail."""
+    attempts: list[str] = []
+
+    class RecordingModel(FakeModel):
+        def __init__(self, name: str) -> None:
+            super().__init__(error=RuntimeError(f"{name} unavailable"))
+            self.name = name
+
+        def invoke(self, messages: list[Any]) -> Any:
+            attempts.append(self.name)
+            return super().invoke(messages)
+
     providers = [
-        FakeModel(error=RuntimeError("Groq unavailable")),
-        FakeModel(error=RuntimeError("Gemini unavailable")),
-        FakeModel(error=RuntimeError("Ollama timed out")),
+        RecordingModel("groq"),
+        RecordingModel("gemini"),
+        RecordingModel("ollama"),
     ]
 
     monkeypatch.setattr(
@@ -465,12 +476,15 @@ def test_extract_falls_back_when_all_providers_fail(
 
     extractor = make_structured_extractor()
 
+    assert extractor is not None
+
     result = extract_details_node(
         {"message": "Kitchen sink is leaking in Guntur"},
         extractor,
     )
 
     request = result["request"]
+    assert attempts == ["groq", "gemini", "ollama"]
     assert isinstance(request, ServiceRequest)
     assert request.service == "plumber"
     assert request.city == "Guntur"
