@@ -78,7 +78,7 @@ class Booking(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id"))
-    slot_id: Mapped[int] = mapped_column(ForeignKey("provider_slots.id"), unique=True)
+    slot_id: Mapped[int] = mapped_column(ForeignKey("provider_slots.id"))
     service_code: Mapped[str] = mapped_column(ForeignKey("services.code"))
     problem: Mapped[str] = mapped_column(Text, default="")
     urgency: Mapped[str] = mapped_column(String(20))

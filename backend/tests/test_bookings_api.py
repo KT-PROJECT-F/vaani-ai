@@ -11,7 +11,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.base import Base
-from app.db.models import ChatSession, Provider, ProviderSlot, Service, User
+from app.db.models import Booking, ChatSession, Provider, ProviderSlot, Service, User
 from app.db.session import get_db
 from app.main import app
 
@@ -297,6 +297,97 @@ def test_create_booking_rejects_mismatched_provider_service(
     with db_session_factory() as db:
         slot = db.get(ProviderSlot, slot_ids[0])
         assert slot is not None and not slot.is_booked
+
+
+@pytest.mark.parametrize("initial_status", ["pending", "confirmed"])
+def test_cancel_booking_frees_slot_and_allows_rebooking(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+    initial_status: str,
+) -> None:
+    provider_id, slot_ids = seed_booking_data(db_session_factory)
+    slot_id = slot_ids[0]
+    booking_response = client.post(
+        "/api/v1/bookings",
+        json=booking_payload(provider_id, slot_id),
+    )
+    booking_id = booking_response.json()["booking_id"]
+
+    if initial_status == "confirmed":
+        with db_session_factory() as db:
+            booking = db.get(Booking, booking_id)
+            assert booking is not None
+            booking.status = "confirmed"
+            db.commit()
+
+    response = client.post(f"/api/v1/bookings/{booking_id}/cancel")
+
+    assert response.status_code == 200
+    assert response.json()["booking_id"] == booking_id
+    assert response.json()["status"] == "cancelled"
+    assert response.json()["slot"]["slot_id"] == slot_id
+
+    available_response = client.get(f"/api/v1/providers/{provider_id}/slots")
+    assert available_response.status_code == 200
+    assert slot_id in [slot["slot_id"] for slot in available_response.json()]
+
+    rebooking_response = client.post(
+        "/api/v1/bookings",
+        json=booking_payload(provider_id, slot_id),
+    )
+    assert rebooking_response.status_code == 201
+
+
+def test_cancel_booking_returns_404_for_unknown_booking(client: TestClient) -> None:
+    response = client.post("/api/v1/bookings/999/cancel")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Booking not found"}
+
+
+def test_cancel_booking_returns_409_when_already_cancelled(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    provider_id, slot_ids = seed_booking_data(db_session_factory)
+    booking_response = client.post(
+        "/api/v1/bookings",
+        json=booking_payload(provider_id, slot_ids[0]),
+    )
+    booking_id = booking_response.json()["booking_id"]
+
+    first_cancel = client.post(f"/api/v1/bookings/{booking_id}/cancel")
+    response = client.post(f"/api/v1/bookings/{booking_id}/cancel")
+
+    assert first_cancel.status_code == 200
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Booking is already cancelled"}
+
+
+def test_cancel_booking_rejects_non_cancellable_status(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    provider_id, slot_ids = seed_booking_data(db_session_factory)
+    booking_response = client.post(
+        "/api/v1/bookings",
+        json=booking_payload(provider_id, slot_ids[0]),
+    )
+    booking_id = booking_response.json()["booking_id"]
+
+    with db_session_factory() as db:
+        booking = db.get(Booking, booking_id)
+        assert booking is not None
+        booking.status = "completed"
+        db.commit()
+
+    response = client.post(f"/api/v1/bookings/{booking_id}/cancel")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Booking cannot be cancelled from status 'completed'"}
+    with db_session_factory() as db:
+        slot = db.get(ProviderSlot, slot_ids[0])
+        assert slot is not None and slot.is_booked
 
 
 @pytest.fixture
