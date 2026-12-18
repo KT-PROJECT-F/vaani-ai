@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     # Local fallbacks (16 GB laptops only)
     enable_local_fallbacks: bool = False
     ollama_base_url: str = "http://localhost:11434"
+    ollama_timeout_seconds: float = 90.0
     ollama_model: str = "llama3.1:8b"
     whisper_local_model: str = "small"
 
