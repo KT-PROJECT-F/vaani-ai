@@ -34,11 +34,3 @@ class ServiceRequest(BaseModel):
     time_window: str | None = Field(
         None, description="morning, afternoon, evening, now, or a specific time"
     )
-
-    def missing_fields(self) -> list[str]:
-        missing: list[str] = []
-        if self.service == "unknown":
-            missing.append("service")
-        if not self.city:
-            missing.append("city")
-        return missing

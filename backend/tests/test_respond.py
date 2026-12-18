@@ -1,5 +1,6 @@
 import pytest
 
+from app.agent.nodes.clarify import clarify_question
 from app.agent.nodes.respond import SAFETY_HEADERS, TEMPLATES, respond_node
 from app.agent.schemas import ServiceRequest
 
@@ -20,6 +21,7 @@ def test_safety_header_matches_language(language: str, expected_header: str) -> 
                 service="plumber",
                 city="Hyderabad",
                 urgency="emergency",
+                time_window="today",
             ),
             "safety_steps": ["Follow the safety instructions."],
         }
@@ -58,6 +60,7 @@ def test_reply_without_safety_steps_is_unchanged() -> None:
         service="plumber",
         city="Hyderabad",
         urgency="today",
+        time_window="evening",
     )
 
     result = respond_node(
@@ -100,10 +103,97 @@ def test_intent_responses_do_not_require_request(language: str, intent: str) -> 
     assert result["reply"] == TEMPLATES[language][intent]
 
 
-def test_missing_request_does_not_raise_key_error() -> None:
+def test_missing_request_asks_for_service() -> None:
     result = respond_node({"language": "en"})
 
-    assert result["reply"] == TEMPLATES["en"]["ask_service"]
+    assert result["reply"] == clarify_question("service", "en")
+
+
+@pytest.mark.parametrize("language", ["en", "te", "hi"])
+def test_missing_service_asks_localized_question(language: str) -> None:
+    result = respond_node(
+        {
+            "language": language,
+            "request": ServiceRequest(),
+        }
+    )
+
+    assert result["reply"] == clarify_question("service", language)
+
+
+@pytest.mark.parametrize("language", ["en", "te", "hi"])
+def test_missing_city_asks_localized_location_question(language: str) -> None:
+    result = respond_node(
+        {
+            "language": language,
+            "request": ServiceRequest(
+                service="plumber",
+                urgency="today",
+            ),
+        }
+    )
+
+    assert result["reply"] == clarify_question("location", language)
+
+
+@pytest.mark.parametrize("language", ["en", "te", "hi"])
+def test_missing_time_window_asks_localized_question(language: str) -> None:
+    result = respond_node(
+        {
+            "language": language,
+            "request": ServiceRequest(
+                service="plumber",
+                city="Hyderabad",
+                urgency="today",
+            ),
+        }
+    )
+
+    assert result["reply"] == clarify_question("time_window", language)
+
+
+@pytest.mark.parametrize("language", ["en", "te", "hi"])
+def test_complete_request_returns_confirmation(language: str) -> None:
+    result = respond_node(
+        {
+            "language": language,
+            "request": ServiceRequest(
+                service="plumber",
+                city="Hyderabad",
+                urgency="today",
+                time_window="evening",
+            ),
+        }
+    )
+
+    assert result["reply"] == TEMPLATES[language]["ok"].format(
+        service="plumber",
+        city="Hyderabad",
+        urgency="today",
+    )
+
+
+def test_emergency_safety_steps_appear_before_clarification() -> None:
+    result = respond_node(
+        {
+            "language": "en",
+            "request": ServiceRequest(
+                service="plumber",
+                urgency="emergency",
+            ),
+            "safety_steps": [
+                "Stay away from the danger area.",
+                "Contact emergency services if needed.",
+            ],
+        }
+    )
+
+    reply = result["reply"]
+
+    assert reply.startswith("Safety first:")
+    assert reply.index("Stay away from the danger area.") < reply.index(
+        clarify_question("location", "en")
+    )
 
 
 def test_greeting_does_not_include_safety_steps() -> None:
@@ -127,6 +217,7 @@ def test_confirmation_reply_formats_service_name() -> None:
                 service="water_tanker",
                 city="Hyderabad",
                 urgency="today",
+                time_window="evening",
             ),
         }
     )
