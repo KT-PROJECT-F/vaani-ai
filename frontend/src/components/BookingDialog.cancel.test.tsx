@@ -1,3 +1,4 @@
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   fireEvent,
@@ -136,13 +137,12 @@ describe("BookingDialog cancellation", () => {
 
     await createConfirmedBooking();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /yes/i }),
-    );
+    const callsBeforeCancellation =
+      vi.mocked(getProviderSlots).mock.calls.length;
 
-    await waitFor(() => {
-      expect(cancelBooking).toHaveBeenCalledWith(123);
-    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /^yes$/i }),
+    );
 
     expect(
       await screen.findByText("Booking cancelled"),
@@ -150,8 +150,12 @@ describe("BookingDialog cancellation", () => {
 
     expect(screen.getByText("Booking ID: 123")).toBeInTheDocument();
 
+    expect(cancelBooking).toHaveBeenCalledWith(123);
+
     await waitFor(() => {
-      expect(getProviderSlots).toHaveBeenCalledTimes(3);
+      expect(
+        vi.mocked(getProviderSlots).mock.calls.length,
+      ).toBeGreaterThan(callsBeforeCancellation);
     });
   });
 
@@ -166,10 +170,14 @@ describe("BookingDialog cancellation", () => {
       screen.getByText("Booking confirmed!"),
     ).toBeInTheDocument();
 
+    expect(
+      screen.getByRole("button", { name: /cancel booking/i }),
+    ).toBeInTheDocument();
+
     expect(cancelBooking).not.toHaveBeenCalled();
   });
 
-  it("shows the server message when cancellation returns 409", async () => {
+  it("clears the previous 409 error when No is clicked and cancellation is reopened", async () => {
     vi.mocked(cancelBooking).mockRejectedValue({
       response: {
         status: 409,
@@ -183,21 +191,39 @@ describe("BookingDialog cancellation", () => {
     await createConfirmedBooking();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /yes/i }),
+      screen.getByRole("button", { name: /^yes$/i }),
     );
 
     expect(
       await screen.findByText("This booking cannot be cancelled."),
     ).toBeInTheDocument();
 
+    expect(cancelBooking).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /^no$/i }),
+    );
+
+    expect(
+      screen.queryByText("This booking cannot be cancelled."),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /cancel booking/i }),
+    );
+
     expect(
       screen.getByText("Cancel this booking?"),
     ).toBeInTheDocument();
 
+    expect(
+      screen.queryByText("This booking cannot be cancelled."),
+    ).not.toBeInTheDocument();
+
     expect(cancelBooking).toHaveBeenCalledTimes(1);
   });
 
-    it("prevents duplicate cancellation requests while one is pending", async () => {
+  it("prevents duplicate cancellation requests while one is pending", async () => {
     let resolveCancellation!: (value: typeof mockBooking) => void;
 
     vi.mocked(cancelBooking).mockImplementation(
@@ -209,7 +235,7 @@ describe("BookingDialog cancellation", () => {
 
     await createConfirmedBooking();
 
-    const yesButton = screen.getByRole("button", { name: /yes/i });
+    const yesButton = screen.getByRole("button", { name: /^yes$/i });
 
     fireEvent.click(yesButton);
 

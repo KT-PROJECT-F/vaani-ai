@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
+import axios from "axios";
 import type { Provider, Urgency } from "../api/types";
 import { useBooking } from "../hooks/useBooking";
 
@@ -50,29 +51,11 @@ function getSlotDay(dateString: string): string {
 }
 
 function getCancellationErrorMessage(error: unknown): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "response" in error
-  ) {
-    const response = error.response;
+  if (axios.isAxiosError(error)) {
+    const detail = error.response?.data?.detail;
 
-    if (
-      typeof response === "object" &&
-      response !== null &&
-      "data" in response
-    ) {
-      const data = response.data;
-
-      if (typeof data === "object" && data !== null) {
-        if ("detail" in data && typeof data.detail === "string") {
-          return data.detail;
-        }
-
-        if ("message" in data && typeof data.message === "string") {
-          return data.message;
-        }
-      }
+    if (typeof detail === "string") {
+      return detail;
     }
   }
 
@@ -109,6 +92,7 @@ export function BookingDialog({
     isCancelling,
     cancelledBooking,
     cancellationError,
+    resetCancellation,
   } = useBooking(provider.id, open);
 
   const isBusy = isBooking || isCancelling;
@@ -206,6 +190,16 @@ export function BookingDialog({
 
   const isCancelled = Boolean(cancelledBooking);
 
+  const closeCancelPrompt = () => {
+    resetCancellation();
+    setShowCancelPrompt(false);
+  };
+
+  const openCancelPrompt = () => {
+    resetCancellation();
+    setShowCancelPrompt(true);
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -248,19 +242,25 @@ export function BookingDialog({
         </div>
 
         {booking ? (
-          <div className="mt-6 rounded-lg border border-green-200 bg-green-50 p-4">
+          <div
+            className={`mt-6 rounded-lg border p-4 ${
+              isCancelled
+                ? "border-slate-200 bg-slate-50"
+                : "border-green-200 bg-green-50"
+            }`}
+          >
             {isCancelled ? (
               <>
-                <h3 className="font-semibold text-green-800">
+                <h3 className="font-semibold text-slate-800">
                   Booking cancelled
                 </h3>
-                <p className="mt-2 text-sm text-green-800">
+                <p className="mt-2 text-sm text-slate-700">
                   Booking ID: {cancelledBooking?.booking_id}
                 </p>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="mt-4 rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800"
+                  className="mt-4 rounded-md bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
                 >
                   Done
                 </button>
@@ -301,7 +301,7 @@ export function BookingDialog({
 
                       <button
                         type="button"
-                        onClick={() => setShowCancelPrompt(false)}
+                        onClick={closeCancelPrompt}
                         disabled={isCancelling}
                         className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -313,7 +313,7 @@ export function BookingDialog({
                   <div className="mt-4 flex flex-wrap gap-3">
                     <button
                       type="button"
-                      onClick={() => setShowCancelPrompt(true)}
+                      onClick={openCancelPrompt}
                       className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
                     >
                       Cancel booking
