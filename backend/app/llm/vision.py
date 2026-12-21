@@ -26,7 +26,13 @@ def diagnose_photo(
     note: str = "",
     language: Language = "en",
 ) -> PhotoDiagnosis | None:
-    """Diagnose a home-service problem from an image using Gemini."""
+    """Diagnose a home-service problem from an image using Gemini.
+
+    This is a synchronous, blocking network call. Its total duration may
+    exceed the configured request timeout because the client may retry
+    failed requests. Async callers should use asyncio.to_thread() or an
+    asynchronous implementation to avoid blocking the event loop.
+    """
 
     settings = get_settings()
 
@@ -78,13 +84,25 @@ def diagnose_photo(
         result = model.with_structured_output(PhotoDiagnosis).invoke([message])
 
         if not isinstance(result, PhotoDiagnosis):
-            result = PhotoDiagnosis.model_validate(result)
+            if result is None:
+                logger.warning("Photo diagnosis failed: empty structured output")
+                return None
+
+            try:
+                result = PhotoDiagnosis.model_validate(result)
+            except Exception:
+                logger.warning(
+                    "Photo diagnosis failed: invalid structured output (%s)",
+                    type(result).__name__,
+                )
+                return None
 
         return result
 
     except Exception as exc:
         logger.warning(
-            "Photo diagnosis failed (%s)",
+            "Photo diagnosis failed (%s): %s",
             type(exc).__name__,
+            exc,
         )
         return None

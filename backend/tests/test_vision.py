@@ -81,6 +81,7 @@ def test_missing_api_key_skips_gemini(
 
 def test_empty_image_skips_gemini(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     _, calls = setup_fake_gemini(monkeypatch)
 
@@ -88,10 +89,12 @@ def test_empty_image_skips_gemini(
 
     assert result is None
     assert calls == []
+    assert "empty image" in caplog.text
 
 
 def test_unsupported_mime_type_skips_gemini(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     _, calls = setup_fake_gemini(monkeypatch)
 
@@ -99,10 +102,12 @@ def test_unsupported_mime_type_skips_gemini(
 
     assert result is None
     assert calls == []
+    assert "unsupported image MIME type" in caplog.text
 
 
 def test_oversized_image_skips_gemini(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     _, calls = setup_fake_gemini(monkeypatch)
     oversized_image = b"x" * (5 * 1024 * 1024 + 1)
@@ -111,6 +116,7 @@ def test_oversized_image_skips_gemini(
 
     assert result is None
     assert calls == []
+    assert "image exceeds size limit" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -172,6 +178,7 @@ def test_success_sends_base64_image_mime_and_note(
     assert text_block["type"] == "text"
     assert "Kitchen tap is leaking" in text_block["text"]
     assert "requested language: te" in text_block["text"].lower()
+
     image_url = image_block["image_url"]["url"]
     expected_base64 = base64.b64encode(image).decode("utf-8")
 
@@ -197,3 +204,27 @@ def test_success_without_optional_note(
     assert (
         fake_model.messages[0].content[1]["image_url"]["url"].startswith("data:image/png;base64,")
     )
+
+
+def test_none_structured_output_returns_none_and_logs(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    setup_fake_gemini(monkeypatch, result=None)
+
+    result = vision.diagnose_photo(b"image", "image/jpeg")
+
+    assert result is None
+    assert "empty structured output" in caplog.text
+
+
+def test_invalid_structured_output_returns_none_and_logs(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    setup_fake_gemini(monkeypatch, result=object())
+
+    result = vision.diagnose_photo(b"image", "image/jpeg")
+
+    assert result is None
+    assert "invalid structured output" in caplog.text
