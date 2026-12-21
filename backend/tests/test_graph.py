@@ -1,8 +1,31 @@
+from typing import TypedDict
+
 import pytest
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
 from app.agent.graph import build_graph, route_after_intent
 from app.agent.nodes.clarify import clarify_question
 from app.agent.schemas import ServiceRequest
+
+
+class CheckpointTestState(TypedDict, total=False):
+    language: str
+    request: str
+    observed: str
+
+
+def build_checkpoint_test_graph() -> CompiledStateGraph:
+    def inspect_state(state: CheckpointTestState) -> CheckpointTestState:
+        return {"observed": (f"{state.get('language')}:{state.get('request')}")}
+
+    builder = StateGraph(CheckpointTestState)
+    builder.add_node("inspect", inspect_state)
+    builder.add_edge(START, "inspect")
+    builder.add_edge("inspect", END)
+
+    return builder.compile(checkpointer=MemorySaver())
 
 
 @pytest.mark.parametrize(
@@ -166,3 +189,36 @@ def test_graph_classifies_emergency_as_service_request() -> None:
 
     assert result["intent"] == "service_request"
     assert result["request"].urgency == "emergency"
+
+
+def test_checkpoint_restores_same_session_state() -> None:
+    graph = build_checkpoint_test_graph()
+    config = {"configurable": {"thread_id": "session-1"}}
+
+    graph.invoke(
+        {"language": "te", "request": "plumber"},
+        config=config,
+    )
+
+    result = graph.invoke(
+        {"language": "te"},
+        config=config,
+    )
+
+    assert result["observed"] == "te:plumber"
+
+
+def test_checkpoint_isolates_different_sessions() -> None:
+    graph = build_checkpoint_test_graph()
+
+    graph.invoke(
+        {"language": "te", "request": "plumber"},
+        config={"configurable": {"thread_id": "session-1"}},
+    )
+
+    result = graph.invoke(
+        {"language": "hi"},
+        config={"configurable": {"thread_id": "session-2"}},
+    )
+
+    assert result["observed"] == "hi:None"

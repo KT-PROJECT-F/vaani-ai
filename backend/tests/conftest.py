@@ -23,17 +23,28 @@ os.environ["ENABLE_LOCAL_FALLBACKS"] = "false"
 
 
 @pytest.fixture(autouse=True)
-def clear_caches() -> Generator[None, None, None]:
-    from app.agent.graph import get_agent
+def clear_caches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[None, None, None]:
+    import app.agent.graph as graph
     from app.api.ratelimit import limiter
-    from app.core.config import get_settings
 
     get_settings.cache_clear()
-    get_agent.cache_clear()
+
+    # Use an in-memory checkpointer in tests.
+    test_settings = get_settings().model_copy(update={"database_url": "sqlite://"})
+    monkeypatch.setattr(
+        graph,
+        "get_settings",
+        lambda: test_settings,
+    )
+
+    graph.get_agent.cache_clear()
     limiter.reset()
 
     yield
 
+    graph.get_agent.cache_clear()
     limiter.reset()
 
 

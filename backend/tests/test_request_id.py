@@ -11,7 +11,10 @@ from app.api.v1 import chat
 from app.core.logging import RequestIdFilter, request_id_context
 
 
-def mock_run_agent(message: str) -> AgentState:
+def mock_run_agent(
+    message: str,
+    session_id: UUID | None = None,
+) -> AgentState:
     return {
         "reply": "Mock response",
         "language": "en",
@@ -114,7 +117,10 @@ def test_request_id_is_in_agent_log(
     caplog.handler.addFilter(RequestIdFilter())
     caplog.set_level(logging.INFO, logger="request-id-test.agent")
 
-    def log_from_run_agent(message: str) -> AgentState:
+    def log_from_run_agent(
+        message: str,
+        session_id: UUID | None = None,
+    ) -> AgentState:
         logging.getLogger("request-id-test.agent").info("inside run_agent")
         return mock_run_agent(message)
 
