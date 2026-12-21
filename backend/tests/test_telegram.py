@@ -743,14 +743,16 @@ def test_voice_agent_failure_returns_ok(
 ) -> None:
     _, _, _, post = fake_voice_http
 
-    fake_agent.side_effect = RuntimeError("Agent unavailable")
+    fake_agent.side_effect = RuntimeError(f"Agent unavailable: {DOWNLOAD_URL}")
 
     with caplog.at_level(logging.ERROR):
         response = client.post(WEBHOOK_URL, json=voice_update)
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
-    assert "Telegram agent execution failed" in caplog.text
+    assert "Telegram agent execution failed (RuntimeError)" in caplog.text
+    assert BOT_TOKEN not in caplog.text
+    assert DOWNLOAD_URL not in caplog.text
 
     fake_transcribe.assert_awaited_once_with(
         VOICE_AUDIO,
@@ -758,7 +760,13 @@ def test_voice_agent_failure_returns_ok(
     )
 
     fake_agent.assert_called_once_with(VOICE_TRANSCRIPT)
-    post.assert_not_awaited()
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not process your voice note. Try again.",
+        },
+    )
 
 
 def test_get_file_missing_result_returns_ok(
@@ -881,7 +889,7 @@ def test_unexpected_voice_transcription_failure(
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
-    assert "Telegram voice transcription failed" in caplog.text
+    assert "Telegram voice transcription failed (RuntimeError)" in caplog.text
 
     fake_transcribe.assert_awaited_once_with(
         VOICE_AUDIO,
@@ -900,3 +908,76 @@ def test_unexpected_voice_transcription_failure(
 
     assert BOT_TOKEN not in caplog.text
     assert DOWNLOAD_URL not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("transcript", "reply"),
+    [
+        ("T" * 5000, "Short answer"),
+        ("Short transcript", "A" * 5000),
+        ("T" * 5000, "A" * 5000),
+    ],
+    ids=[
+        "long-transcript",
+        "long-answer",
+        "both-long",
+    ],
+)
+def test_voice_reply_respects_message_limit(
+    transcript: str,
+    reply: str,
+) -> None:
+    result = telegram._format_voice_reply(transcript, reply)
+
+    assert len(result) <= 4096
+    assert result.startswith("Transcript: ")
+    assert "\n\nAnswer: " in result
+    assert "..." in result
+
+
+def test_voice_reply_preserves_short_message() -> None:
+    result = telegram._format_voice_reply(
+        "I need a plumber",
+        "I can help you.",
+    )
+
+    assert result == ("Transcript: I need a plumber\n\nAnswer: I can help you.")
+
+
+def test_long_voice_reply_sent_within_message_limit(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+) -> None:
+    _, _, _, post = fake_voice_http
+
+    long_transcript = "T" * 5000
+    long_reply = "A" * 5000
+
+    fake_transcribe.return_value = Transcript(
+        text=long_transcript,
+        language="en",
+        provider="groq-whisper",
+    )
+
+    fake_agent.return_value = {"reply": long_reply}
+
+    response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    fake_agent.assert_called_once_with(long_transcript)
+    post.assert_awaited_once()
+
+    payload = post.call_args.kwargs["json"]
+    message = payload["text"]
+
+    assert payload["chat_id"] == CHAT_ID
+    assert len(message) <= 4096
+    assert message.startswith("Transcript: T")
+    assert "\n\nAnswer: A" in message
+    assert message.count("...") == 2

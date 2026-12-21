@@ -1,4 +1,4 @@
-"""Telegram channel webhook for text messages."""
+"""Telegram channel webhook for text messages and voice notes."""
 
 import logging
 from typing import Any
@@ -20,10 +20,25 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 router = APIRouter(prefix="/telegram", tags=["telegram"])
 
 TELEGRAM_TIMEOUT_SECONDS = 10.0
+TELEGRAM_MAX_MESSAGE_LENGTH = 4096
 
 
 class AudioTooLargeError(RuntimeError):
     """Telegram voice note exceeds the configured audio size limit."""
+
+
+async def _run_agent(text: str) -> str | None:
+    """Run the agent and return its reply, or None on failure."""
+    try:
+        state = await run_in_threadpool(run_agent, text)
+        reply: str = state["reply"]
+        return reply
+    except Exception as exc:
+        logger.error(
+            "Telegram agent execution failed (%s)",
+            type(exc).__name__,
+        )
+        return None
 
 
 async def _send_message(
@@ -131,6 +146,30 @@ async def _download_voice(
     return None
 
 
+def _format_voice_reply(transcript: str, reply: str) -> str:
+    """Keep the transcript and answer within Telegram's message limit."""
+    prefix = "Transcript: "
+    separator = "\n\nAnswer: "
+    available = TELEGRAM_MAX_MESSAGE_LENGTH - len(prefix) - len(separator)
+
+    if len(transcript) + len(reply) <= available:
+        return f"{prefix}{transcript}{separator}{reply}"
+
+    transcript_limit = min(len(transcript), available // 2)
+    reply_limit = available - transcript_limit
+
+    if len(reply) < reply_limit:
+        transcript_limit = available - len(reply)
+
+    if len(transcript) > transcript_limit:
+        transcript = transcript[: transcript_limit - 3] + "..."
+
+    if len(reply) > reply_limit:
+        reply = reply[: reply_limit - 3] + "..."
+
+    return f"{prefix}{transcript}{separator}{reply}"
+
+
 async def _handle_voice(
     voice: dict[str, Any],
     chat_id: int,
@@ -195,8 +234,11 @@ async def _handle_voice(
             "Speech-to-text is temporarily unavailable. Try again.",
         )
         return
-    except Exception:
-        logger.error("Telegram voice transcription failed")
+    except Exception as exc:
+        logger.error(
+            "Telegram voice transcription failed (%s)",
+            type(exc).__name__,
+        )
         await _send_message(
             token,
             chat_id,
@@ -213,17 +255,20 @@ async def _handle_voice(
         )
         return
 
-    try:
-        state = await run_in_threadpool(run_agent, transcript.text)
-        reply = state["reply"]
-    except Exception:
-        logger.error("Telegram agent execution failed")
+    reply = await _run_agent(transcript.text)
+
+    if reply is None:
+        await _send_message(
+            token,
+            chat_id,
+            "Could not process your voice note. Try again.",
+        )
         return
 
     await _send_message(
         token,
         chat_id,
-        f"Transcript: {transcript.text}\n\nAnswer: {reply}",
+        _format_voice_reply(transcript.text, reply),
     )
 
 
@@ -258,14 +303,13 @@ async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
         await _handle_voice(voice, chat_id)
         return {"ok": True}
 
+    # Narrow the text type for mypy after the voice path returns.
     if not isinstance(text, str):
         return {"ok": True}
 
-    try:
-        state = await run_in_threadpool(run_agent, text)
-        reply = state["reply"]
-    except Exception:
-        logger.error("Telegram agent execution failed")
+    reply = await _run_agent(text)
+
+    if reply is None:
         return {"ok": True}
 
     token = get_settings().telegram_bot_token
