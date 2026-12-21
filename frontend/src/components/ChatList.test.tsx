@@ -1,4 +1,3 @@
-
 import { render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChatResponse } from "../api/types";
@@ -101,7 +100,7 @@ describe("ChatList", () => {
     );
 
     expect(screen.getByText("I need an electrician")).toBeInTheDocument();
-    expect(screen.getByText("Language: en")).toBeInTheDocument();
+    expect(screen.getByText("Language: English")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Edit voice transcript" }),
     ).toBeInTheDocument();

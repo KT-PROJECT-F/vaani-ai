@@ -74,3 +74,12 @@ export async function createBooking(
   );
   return data;
 }
+
+export async function cancelBooking(
+  bookingId: number,
+): Promise<BookingResponse> {
+  const { data } = await api.post<BookingResponse>(
+    `/bookings/${bookingId}/cancel`,
+  );
+  return data;
+}

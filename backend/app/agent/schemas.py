@@ -35,10 +35,15 @@ class ServiceRequest(BaseModel):
         None, description="morning, afternoon, evening, now, or a specific time"
     )
 
-    def missing_fields(self) -> list[str]:
-        missing: list[str] = []
-        if self.service == "unknown":
-            missing.append("service")
-        if not self.city:
-            missing.append("city")
-        return missing
+
+class PhotoDiagnosis(BaseModel):
+    """Structured diagnosis extracted from a home-service photo."""
+
+    service: ServiceType = Field(description="The home service required to fix the visible problem")
+    problem: str = Field(description="A short English summary of the visible problem")
+    hazard: bool = Field(description="Whether the image shows a safety hazard")
+    confidence: float = Field(
+        ge=0.0,
+        le=1.0,
+        description="Confidence in the diagnosis, from 0 to 1",
+    )
