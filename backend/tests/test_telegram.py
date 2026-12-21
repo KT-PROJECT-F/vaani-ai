@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.channels import telegram
 from app.core.config import get_settings
+from app.voice.stt import STTUnavailableError, Transcript
 
 WEBHOOK_URL = "/telegram/webhook"
 BOT_TOKEN = "test-telegram-token"
@@ -101,12 +102,6 @@ def test_text_update_sends_agent_reply(
         {
             "message": {
                 "chat": {"id": CHAT_ID},
-                "voice": {"file_id": "voice-file"},
-            }
-        },
-        {
-            "message": {
-                "chat": {"id": CHAT_ID},
                 "photo": [{"file_id": "photo-file"}],
             }
         },
@@ -122,7 +117,6 @@ def test_text_update_sends_agent_reply(
         {"update_id": 1002},
     ],
     ids=[
-        "voice",
         "photo",
         "edited-message",
         "missing-text",
@@ -279,3 +273,711 @@ def test_agent_failure_returns_ok(
 
     constructor.assert_not_called()
     post.assert_not_awaited()
+
+
+VOICE_FILE_ID = "voice-file-123"
+VOICE_FILE_PATH = "voice/file_123.oga"
+VOICE_AUDIO = b"mock-ogg-audio"
+VOICE_TRANSCRIPT = "I need a plumber in Hyderabad"
+
+GET_FILE_URL = f"https://api.telegram.org/bot{BOT_TOKEN}/getFile"
+DOWNLOAD_URL = f"https://api.telegram.org/file/bot{BOT_TOKEN}/{VOICE_FILE_PATH}"
+SEND_MESSAGE_URL = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+
+
+@pytest.fixture
+def voice_update() -> dict:
+    return {
+        "update_id": 1003,
+        "message": {
+            "message_id": 2,
+            "chat": {"id": CHAT_ID},
+            "voice": {
+                "file_id": VOICE_FILE_ID,
+                "duration": 5,
+                "mime_type": "audio/ogg",
+                "file_size": len(VOICE_AUDIO),
+            },
+        },
+    }
+
+
+@pytest.fixture
+def fake_transcribe(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    transcribe_mock = AsyncMock(
+        return_value=Transcript(
+            text=VOICE_TRANSCRIPT,
+            language="en",
+            provider="groq-whisper",
+            confidence=0.95,
+        )
+    )
+    monkeypatch.setattr(telegram, "transcribe", transcribe_mock)
+    return transcribe_mock
+
+
+@pytest.fixture
+def fake_voice_http(
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[Mock, AsyncMock, Mock, AsyncMock]:
+    get_response = Mock()
+    get_response.raise_for_status.return_value = None
+    get_response.json.return_value = {
+        "ok": True,
+        "result": {
+            "file_id": VOICE_FILE_ID,
+            "file_path": VOICE_FILE_PATH,
+            "file_size": len(VOICE_AUDIO),
+        },
+    }
+
+    download_response = Mock()
+    download_response.raise_for_status.return_value = None
+    download_response.headers = {
+        "content-length": str(len(VOICE_AUDIO)),
+    }
+
+    async def audio_chunks():
+        yield VOICE_AUDIO
+
+    download_response.aiter_bytes.side_effect = audio_chunks
+
+    stream_context = AsyncMock()
+    stream_context.__aenter__.return_value = download_response
+
+    send_response = Mock()
+    send_response.raise_for_status.return_value = None
+
+    http_client = AsyncMock()
+    http_client.get.return_value = get_response
+    http_client.post.return_value = send_response
+    http_client.stream = Mock(return_value=stream_context)
+
+    context_manager = AsyncMock()
+    context_manager.__aenter__.return_value = http_client
+
+    constructor = Mock(return_value=context_manager)
+
+    monkeypatch.setattr(
+        telegram.httpx,
+        "AsyncClient",
+        constructor,
+    )
+
+    return (
+        constructor,
+        http_client.get,
+        http_client.stream,
+        http_client.post,
+    )
+
+
+def test_voice_update_sends_transcript_and_reply(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+) -> None:
+    _, get, stream, post = fake_voice_http
+
+    response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    get.assert_awaited_once_with(
+        GET_FILE_URL,
+        params={"file_id": VOICE_FILE_ID},
+    )
+
+    stream.assert_called_once_with(
+        "GET",
+        DOWNLOAD_URL,
+    )
+
+    fake_transcribe.assert_awaited_once_with(
+        VOICE_AUDIO,
+        "voice.ogg",
+    )
+
+    fake_agent.assert_called_once_with(VOICE_TRANSCRIPT)
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": (f"Transcript: {VOICE_TRANSCRIPT}\n\nAnswer: {REPLY}"),
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "size_source",
+    ["update", "getFile"],
+)
+def test_oversized_voice_is_not_downloaded(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+    size_source: str,
+) -> None:
+    _, get, stream, post = fake_voice_http
+
+    oversized = get_settings().max_audio_mb * 1024 * 1024 + 1
+
+    if size_source == "update":
+        voice_update["message"]["voice"]["file_size"] = oversized
+    else:
+        get.return_value.json.return_value["result"]["file_size"] = oversized
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "exceeds audio size limit" in caplog.text
+
+    if size_source == "update":
+        get.assert_not_awaited()
+    else:
+        get.assert_awaited_once()
+
+    stream.assert_not_called()
+    fake_transcribe.assert_not_awaited()
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Audio file too large.",
+        },
+    )
+
+
+@pytest.mark.parametrize("transcript_text", ["", "   "])
+def test_empty_voice_transcript(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    transcript_text: str,
+) -> None:
+    _, _, _, post = fake_voice_http
+
+    fake_transcribe.return_value = Transcript(
+        text=transcript_text,
+        language=None,
+        provider="groq-whisper",
+    )
+
+    response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    fake_transcribe.assert_awaited_once()
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not hear anything, try again",
+        },
+    )
+
+
+def test_voice_stt_unavailable_returns_ok(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, _, _, post = fake_voice_http
+
+    fake_transcribe.side_effect = STTUnavailableError("STT provider unavailable")
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "Telegram speech-to-text unavailable" in caplog.text
+
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": ("Speech-to-text is temporarily unavailable. Try again."),
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["api-error", "http-error", "timeout", "invalid-json", "missing-path"],
+)
+def test_get_file_failure_returns_ok(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    _, get, stream, post = fake_voice_http
+
+    if failure == "api-error":
+        get.return_value.json.return_value = {"ok": False}
+    elif failure == "http-error":
+        get.return_value = httpx.Response(
+            500,
+            request=httpx.Request("GET", GET_FILE_URL),
+        )
+    elif failure == "timeout":
+        get.side_effect = httpx.ReadTimeout(GET_FILE_URL)
+    elif failure == "invalid-json":
+        get.return_value.json.side_effect = ValueError("Invalid JSON")
+    elif failure == "missing-path":
+        get.return_value.json.return_value = {
+            "ok": True,
+            "result": {},
+        }
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "Telegram" in caplog.text
+
+    get.assert_awaited_once()
+    stream.assert_not_called()
+    fake_transcribe.assert_not_awaited()
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not download the voice note. Try again.",
+        },
+    )
+
+    assert BOT_TOKEN not in caplog.text
+    assert GET_FILE_URL not in caplog.text
+    assert DOWNLOAD_URL not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["timeout", "connection-error", "http-status-error"],
+)
+def test_voice_download_failure_returns_ok(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    _, get, stream, post = fake_voice_http
+
+    if failure == "timeout":
+        stream.return_value.__aenter__.side_effect = httpx.ReadTimeout(DOWNLOAD_URL)
+    elif failure == "connection-error":
+        stream.return_value.__aenter__.side_effect = httpx.ConnectError(DOWNLOAD_URL)
+    else:
+        stream.return_value.__aenter__.return_value = httpx.Response(
+            500,
+            request=httpx.Request("GET", DOWNLOAD_URL),
+        )
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "Telegram voice file request" in caplog.text
+
+    get.assert_awaited_once()
+    stream.assert_called_once_with("GET", DOWNLOAD_URL)
+
+    fake_transcribe.assert_not_awaited()
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not download the voice note. Try again.",
+        },
+    )
+
+    assert BOT_TOKEN not in caplog.text
+    assert DOWNLOAD_URL not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "size_source",
+    ["content-length", "streamed-bytes"],
+)
+def test_voice_download_size_limit(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+    size_source: str,
+) -> None:
+    _, get, stream, post = fake_voice_http
+
+    max_bytes = get_settings().max_audio_mb * 1024 * 1024
+
+    download = stream.return_value.__aenter__.return_value
+
+    voice_update["message"]["voice"].pop("file_size")
+    get.return_value.json.return_value["result"].pop("file_size")
+
+    if size_source == "content-length":
+        download.headers = {
+            "content-length": str(max_bytes + 1),
+        }
+    else:
+        download.headers = {}
+
+        async def oversized_chunks():
+            yield b"x" * max_bytes
+            yield b"x"
+
+        download.aiter_bytes.side_effect = oversized_chunks
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "exceeds audio size limit" in caplog.text
+
+    get.assert_awaited_once()
+    stream.assert_called_once()
+
+    if size_source == "content-length":
+        download.aiter_bytes.assert_not_called()
+
+    fake_transcribe.assert_not_awaited()
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Audio file too large.",
+        },
+    )
+
+
+def test_voice_missing_token_skips_http_calls(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    constructor, get, stream, post = fake_voice_http
+
+    settings = get_settings().model_copy(update={"telegram_bot_token": ""})
+
+    monkeypatch.setattr(
+        telegram,
+        "get_settings",
+        lambda: settings,
+    )
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "Telegram bot token is not configured" in caplog.text
+
+    constructor.assert_not_called()
+    get.assert_not_awaited()
+    stream.assert_not_called()
+    post.assert_not_awaited()
+
+    fake_transcribe.assert_not_awaited()
+    fake_agent.assert_not_called()
+
+
+def test_voice_agent_failure_returns_ok(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, _, _, post = fake_voice_http
+
+    fake_agent.side_effect = RuntimeError(f"Agent unavailable: {DOWNLOAD_URL}")
+
+    with caplog.at_level(logging.ERROR):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "Telegram agent execution failed (RuntimeError)" in caplog.text
+    assert BOT_TOKEN not in caplog.text
+    assert DOWNLOAD_URL not in caplog.text
+
+    fake_transcribe.assert_awaited_once_with(
+        VOICE_AUDIO,
+        "voice.ogg",
+    )
+
+    fake_agent.assert_called_once_with(VOICE_TRANSCRIPT)
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not process your voice note. Try again.",
+        },
+    )
+
+
+def test_get_file_missing_result_returns_ok(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, get, stream, post = fake_voice_http
+
+    get.return_value.json.return_value = {"ok": True}
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "Telegram getFile result is missing" in caplog.text
+
+    stream.assert_not_called()
+    fake_transcribe.assert_not_awaited()
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not download the voice note. Try again.",
+        },
+    )
+
+    assert BOT_TOKEN not in caplog.text
+    assert DOWNLOAD_URL not in caplog.text
+
+
+@pytest.mark.parametrize("file_id", [None, "", "   ", 123])
+def test_invalid_voice_file_id_is_ignored(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+    file_id: str | int | None,
+) -> None:
+    constructor, get, stream, post = fake_voice_http
+
+    voice_update["message"]["voice"]["file_id"] = file_id
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "without a valid file ID" in caplog.text
+
+    constructor.assert_not_called()
+    get.assert_not_awaited()
+    stream.assert_not_called()
+    post.assert_not_awaited()
+
+    fake_transcribe.assert_not_awaited()
+    fake_agent.assert_not_called()
+
+
+def test_empty_voice_audio_returns_ok(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+) -> None:
+    _, _, stream, post = fake_voice_http
+
+    download = stream.return_value.__aenter__.return_value
+    download.headers = {"content-length": "0"}
+
+    async def empty_chunks():
+        yield b""
+
+    download.aiter_bytes.side_effect = empty_chunks
+
+    response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    fake_transcribe.assert_not_awaited()
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not hear anything, try again",
+        },
+    )
+
+
+def test_unexpected_voice_transcription_failure(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, _, _, post = fake_voice_http
+
+    fake_transcribe.side_effect = RuntimeError(f"Audio decoding failed: {DOWNLOAD_URL}")
+
+    with caplog.at_level(logging.ERROR):
+        response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "Telegram voice transcription failed (RuntimeError)" in caplog.text
+
+    fake_transcribe.assert_awaited_once_with(
+        VOICE_AUDIO,
+        "voice.ogg",
+    )
+
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not transcribe the voice note. Try again.",
+        },
+    )
+
+    assert BOT_TOKEN not in caplog.text
+    assert DOWNLOAD_URL not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("transcript", "reply"),
+    [
+        ("T" * 5000, "Short answer"),
+        ("Short transcript", "A" * 5000),
+        ("T" * 5000, "A" * 5000),
+    ],
+    ids=[
+        "long-transcript",
+        "long-answer",
+        "both-long",
+    ],
+)
+def test_voice_reply_respects_message_limit(
+    transcript: str,
+    reply: str,
+) -> None:
+    result = telegram._format_voice_reply(transcript, reply)
+
+    assert len(result) <= 4096
+    assert result.startswith("Transcript: ")
+    assert "\n\nAnswer: " in result
+    assert "..." in result
+
+
+def test_voice_reply_preserves_short_message() -> None:
+    result = telegram._format_voice_reply(
+        "I need a plumber",
+        "I can help you.",
+    )
+
+    assert result == ("Transcript: I need a plumber\n\nAnswer: I can help you.")
+
+
+def test_long_voice_reply_sent_within_message_limit(
+    client: TestClient,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+) -> None:
+    _, _, _, post = fake_voice_http
+
+    long_transcript = "T" * 5000
+    long_reply = "A" * 5000
+
+    fake_transcribe.return_value = Transcript(
+        text=long_transcript,
+        language="en",
+        provider="groq-whisper",
+    )
+
+    fake_agent.return_value = {"reply": long_reply}
+
+    response = client.post(WEBHOOK_URL, json=voice_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    fake_agent.assert_called_once_with(long_transcript)
+    post.assert_awaited_once()
+
+    payload = post.call_args.kwargs["json"]
+    message = payload["text"]
+
+    assert payload["chat_id"] == CHAT_ID
+    assert len(message) <= 4096
+    assert message.startswith("Transcript: T")
+    assert "\n\nAnswer: A" in message
+    assert message.count("...") == 2
