@@ -12,15 +12,17 @@ ConfirmAction = Literal["confirmed", "declined", "ask_again", "give_up"]
 
 IST = ZoneInfo("Asia/Kolkata")
 
-CONFIRMATION_QUESTIONS: dict[str, dict[Language, str]] = {
-    "question": {
-        "en": "Please confirm: {service} with {provider} on {slot}{price}. Shall I book it?",
-        "te": "దయచేసి నిర్ధారించండి: {provider} వద్ద {slot} న {service}{price}. బుక్ చేయనా?",
-        "hi": "कृपया पुष्टि करें: {provider} के साथ {slot} को {service}{price}। क्या बुक कर दूँ?",
-    },
-}
-
 CONFIRMATION_MESSAGES: dict[str, dict[Language, str]] = {
+    "question": {
+        "en": ("Please confirm: {service} with {provider} on {slot}{price}. Shall I book it?"),
+        "te": ("దయచేసి నిర్ధారించండి: {provider} వద్ద {slot} సమయానికి {service}{price}. బుక్ చేయనా?"),
+        "hi": ("कृपया पुष्टि करें: {provider} के साथ {slot} को {service}{price}। क्या बुक कर दूँ?"),
+    },
+    "price": {
+        "en": " (estimated price: ₹{low}–₹{high})",
+        "te": " (అంచనా ధర: ₹{low}–₹{high})",
+        "hi": " (अनुमानित कीमत: ₹{low}–₹{high})",
+    },
     "declined": {
         "en": "Okay, I won't book this service.",
         "te": "సరే, ఈ సేవను బుక్ చేయను.",
@@ -53,16 +55,24 @@ def confirmation_question(
     """Build a booking confirmation question with the slot displayed in IST."""
     selected_language = _language(language)
     service = request.service.replace("_", " ").title()
+
+    # Treat timezone-naive datetimes as IST.
+    if slot_start.tzinfo is None or slot_start.utcoffset() is None:
+        slot_start = slot_start.replace(tzinfo=IST)
+
     slot = slot_start.astimezone(IST).strftime("%a %d %b, %I:%M %p")
 
     price_range = estimate_price(request.service, request.city) if request.city else None
     price = (
-        f" (estimated price: ₹{price_range[0]}–₹{price_range[1]})"
+        CONFIRMATION_MESSAGES["price"][selected_language].format(
+            low=price_range[0],
+            high=price_range[1],
+        )
         if price_range is not None
         else ""
     )
 
-    return CONFIRMATION_QUESTIONS["question"][selected_language].format(
+    return CONFIRMATION_MESSAGES["question"][selected_language].format(
         service=service,
         provider=provider_name,
         slot=slot,
@@ -75,7 +85,13 @@ def next_confirmation_step(
     attempts: int,
     language: Language,
 ) -> tuple[ConfirmAction, str | None]:
-    """Interpret a confirmation reply and return the next action and response."""
+    """Interpret a reply and return the next confirmation action.
+
+    `attempts` is the number of consecutive unclear replies received
+    before the current reply. Start at 0. The first unclear reply
+    returns ask_again; the second consecutive unclear reply returns
+    give_up. Reset attempts to 0 when starting a new confirmation.
+    """
     parsed = parse_confirmation(reply)
 
     if parsed == "yes":
