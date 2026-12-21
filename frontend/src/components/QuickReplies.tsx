@@ -1,3 +1,4 @@
+
 import type { ServiceRequest } from "../api/types";
 import {
   SUPPORTED_CITIES,
@@ -43,6 +44,34 @@ function isMissing(value: string | null | undefined) {
   return !value || value.trim().toLowerCase() === "unknown";
 }
 
+function getServiceRequest(service: string) {
+  return (
+    SERVICE_REQUESTS[service] ??
+    `I need ${SERVICE_LABELS[service] ?? service.replaceAll("_", " ")}`
+  );
+}
+
+function addKnownDetails(
+  text: string,
+  city: string | null,
+  time: string | null,
+) {
+  let message = text;
+
+  if (!isMissing(city)) {
+    message += ` in ${city}`;
+  }
+
+  if (!isMissing(time)) {
+    const normalizedTime = time!.trim().toLowerCase();
+    message += normalizedTime.startsWith("this ")
+      ? ` ${normalizedTime}`
+      : ` this ${normalizedTime}`;
+  }
+
+  return message;
+}
+
 export function QuickReplies({
   request,
   onSelect,
@@ -54,19 +83,34 @@ export function QuickReplies({
     options = SUPPORTED_SERVICES.map((service) => ({
       label: SERVICE_LABELS[service] ?? service,
       value: service,
-      text: SERVICE_REQUESTS[service] ?? `I need ${service}`,
+      text: addKnownDetails(
+        getServiceRequest(service),
+        request.city,
+        request.time_window,
+      ),
     }));
   } else if (isMissing(request.city)) {
     options = SUPPORTED_CITIES.map((city) => ({
       label: city,
       value: city,
-      text: `${request.service} in ${city}`,
+      text: addKnownDetails(
+        getServiceRequest(request.service),
+        city,
+        request.time_window,
+      ),
     }));
-  } else if (isMissing(request.time_window)) {
+  } else if (
+    isMissing(request.time_window) &&
+    request.urgency !== "emergency"
+  ) {
     options = TIME_OPTIONS.map((time) => ({
       label: time,
       value: time.toLowerCase(),
-      text: `${request.service} in ${request.city} this ${time.toLowerCase()}`,
+      text: addKnownDetails(
+        getServiceRequest(request.service),
+        request.city,
+        time.toLowerCase(),
+      ),
     }));
   }
 

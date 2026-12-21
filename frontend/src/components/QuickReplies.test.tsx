@@ -1,3 +1,4 @@
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatResponse, ServiceRequest } from "../api/types";
@@ -9,6 +10,7 @@ vi.mock("./ResultCard", () => ({
 }));
 
 Element.prototype.scrollTo = vi.fn();
+
 const createRequest = (
   overrides: Partial<ServiceRequest> = {},
 ): ServiceRequest => ({
@@ -59,7 +61,11 @@ describe("QuickReplies", () => {
 
     render(
       <QuickReplies
-        request={createRequest({ service: "unknown" })}
+        request={createRequest({
+          service: "unknown",
+          city: null,
+          time_window: null,
+        })}
         onSelect={onSelect}
       />,
     );
@@ -67,6 +73,29 @@ describe("QuickReplies", () => {
     fireEvent.click(screen.getByRole("button", { name: "Electrician" }));
 
     expect(onSelect).toHaveBeenCalledWith("I need an electrician");
+  });
+
+  it("preserves the known city and time when a service is selected", () => {
+    const onSelect = vi.fn();
+
+    render(
+      <QuickReplies
+        request={createRequest({
+          service: "unknown",
+          problem: "something's broken",
+          urgency: "flexible",
+          city: "Guntur",
+          time_window: "evening",
+        })}
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Plumber" }));
+
+    expect(onSelect).toHaveBeenCalledWith(
+      "I need a plumber in Guntur this evening",
+    );
   });
 
   it("shows supported cities when city is missing", () => {
@@ -86,19 +115,46 @@ describe("QuickReplies", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends the service and selected city", () => {
+  it("sends a readable service name and selected city", () => {
     const onSelect = vi.fn();
 
     render(
       <QuickReplies
-        request={createRequest({ city: null, time_window: null })}
+        request={createRequest({
+          service: "water_tanker",
+          city: null,
+          time_window: null,
+        })}
         onSelect={onSelect}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Guntur" }));
 
-    expect(onSelect).toHaveBeenCalledWith("plumber in Guntur");
+    expect(onSelect).toHaveBeenCalledWith(
+      "I need a water tanker in Guntur",
+    );
+  });
+
+  it("preserves the known time when a city is selected", () => {
+    const onSelect = vi.fn();
+
+    render(
+      <QuickReplies
+        request={createRequest({
+          service: "ac_repair",
+          city: null,
+          time_window: "evening",
+        })}
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Vijayawada" }));
+
+    expect(onSelect).toHaveBeenCalledWith(
+      "I need AC repair in Vijayawada this evening",
+    );
   });
 
   it("shows time options when time is missing", () => {
@@ -122,7 +178,7 @@ describe("QuickReplies", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends the service, city, and selected time", () => {
+  it("sends the readable service, city, and selected time", () => {
     const onSelect = vi.fn();
 
     render(
@@ -135,8 +191,25 @@ describe("QuickReplies", () => {
     fireEvent.click(screen.getByRole("button", { name: "Evening" }));
 
     expect(onSelect).toHaveBeenCalledWith(
-      "plumber in Guntur this evening",
+      "I need a plumber in Guntur this evening",
     );
+  });
+
+  it("does not show ordinary time options for emergency requests", () => {
+    const { container } = render(
+      <QuickReplies
+        request={createRequest({
+          urgency: "emergency",
+          time_window: null,
+        })}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(container.firstChild).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Morning" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows no buttons when all details are available", () => {

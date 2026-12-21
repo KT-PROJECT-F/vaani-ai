@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, type ReactNode } from "react";
 import { ChatMessage, type ChatMessageData } from "./ChatMessage";
 
@@ -20,6 +21,7 @@ export function ChatList({
 
   useEffect(() => {
     const list = listRef.current;
+
     if (list) {
       list.scrollTo({
         top: list.scrollHeight,
@@ -28,13 +30,10 @@ export function ChatList({
     }
   }, [messages, loading]);
 
-  let latestAssistantIndex = -1;
+  const latestAssistantIndex = messages
+    .map((message) => message.role)
+    .lastIndexOf("assistant");
 
-messages.forEach((message, index) => {
-  if (message.role === "assistant") {
-    latestAssistantIndex = index;
-  }
-});
   return (
     <div
       ref={listRef}
