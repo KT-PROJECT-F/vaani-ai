@@ -228,3 +228,37 @@ def test_invalid_structured_output_returns_none_and_logs(
 
     assert result is None
     assert "invalid structured output" in caplog.text
+
+
+class RateLimitError(RuntimeError):
+    status_code = 429
+
+
+def test_rate_limit_error_is_reraised(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    error = RateLimitError("Gemini rate limit exceeded")
+    setup_fake_gemini(monkeypatch, error=error)
+
+    with pytest.raises(RateLimitError):
+        vision.diagnose_photo(b"image", "image/jpeg")
+
+    assert "Photo diagnosis rate limit reached" in caplog.text
+
+
+def test_nested_rate_limit_error_is_reraised(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rate_limit_error = RateLimitError("Gemini rate limit exceeded")
+    error = ExceptionGroup(
+        "Multiple Gemini failures",
+        [RuntimeError("Another provider failed"), rate_limit_error],
+    )
+    setup_fake_gemini(monkeypatch, error=error)
+
+    with pytest.raises(ExceptionGroup):
+        vision.diagnose_photo(b"image", "image/jpeg")
+
+    assert "Photo diagnosis rate limit reached" in caplog.text

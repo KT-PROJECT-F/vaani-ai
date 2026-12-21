@@ -1,0 +1,11 @@
+{"file":"ac_leak.jpg","service":"ac_repair","hazard":false}
+{"file":"broken_mixer.jpg","service":"appliance_repair","hazard":false}
+{"file":"burnt_switchboard.jpg","service":"electrician","hazard":true}
+{"file":"dirty_floor.jpg","service":"house_cleaning","hazard":false}
+{"file":"exposed_wires.jpg","service":"electrician","hazard":true}
+{"file":"leaking_tap.jpg","service":"plumber","hazard":false}
+{"file":"peeling_paint.jpg","service":"painter","hazard":false}
+{"file":"pipe_leak.jpg","service":"plumber","hazard":false}
+{"file":"ro_leak.jpg","service":"ro_service","hazard":false}
+{"file":"termite_damage.jpg","service":"pest_control","hazard":false}
+{"file":"watertanker.jpg","service":"water_tanker","hazard":false}
