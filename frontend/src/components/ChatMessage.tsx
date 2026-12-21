@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import type { ChatResponse } from "../api/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -7,22 +7,22 @@ import { ResultCard } from "./ResultCard";
 export const LOW_CONFIDENCE_HINT =
   "Low speech confidence. Please check or edit this transcript.";
 
+const LANGUAGES: Record<string, string> = {
+  te: "Telugu",
+  telugu: "Telugu",
+  hi: "Hindi",
+  hindi: "Hindi",
+  en: "English",
+  english: "English",
+};
+
 function getLanguageLabel(language: string | null | undefined): string | null {
   const normalized = language?.trim().toLowerCase();
 
   if (!normalized) return null;
 
-  const languages: Record<string, string> = {
-    te: "Telugu",
-    telugu: "Telugu",
-    hi: "Hindi",
-    hindi: "Hindi",
-    en: "English",
-    english: "English",
-  };
-
   return (
-    languages[normalized] ||
+    LANGUAGES[normalized] ||
     normalized.charAt(0).toUpperCase() + normalized.slice(1)
   );
 }
@@ -90,12 +90,10 @@ export function ChatMessage({
     );
   }
 
-  const userMessage = message;
-
   function handleEdit() {
-    if (userMessage.source !== "voice") return;
+    if (message.role !== "user" || message.source !== "voice") return;
 
-    setDraft(userMessage.text);
+    setDraft(message.text);
     setEditing(true);
   }
 
@@ -107,7 +105,12 @@ export function ChatMessage({
   function handleSend() {
     const trimmedText = draft.trim();
 
-    if (!trimmedText || disabled || userMessage.source !== "voice") {
+    if (
+      !trimmedText ||
+      disabled ||
+      message.role !== "user" ||
+      message.source !== "voice"
+    ) {
       return;
     }
 
