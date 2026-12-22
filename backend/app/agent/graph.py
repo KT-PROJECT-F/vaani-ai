@@ -4,9 +4,10 @@ Greetings and thanks go directly to response generation.
 Service requests and other messages go through extraction and safety checks.
 """
 
+import logging
 from functools import lru_cache
 from typing import Any, Literal, cast
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
@@ -21,9 +22,25 @@ from app.agent.nodes.intent import classify_intent_node
 from app.agent.nodes.language import detect_language_node
 from app.agent.nodes.respond import respond_node
 from app.agent.nodes.safety import safety_check_node
+from app.agent.schemas import ServiceRequest
 from app.agent.state import AgentState
 from app.core.config import get_settings
 from app.llm.router import make_structured_extractor
+
+logger = logging.getLogger(__name__)
+
+POSTGRES_CONNECT_TIMEOUT = 2.0
+
+
+def reset_turn_state(state: AgentState) -> AgentState:
+    """Clear values that belong to the previous message in this session."""
+    return {
+        "language": "en",
+        "intent": "other",
+        "request": ServiceRequest(),
+        "safety_steps": [],
+        "reply": "",
+    }
 
 
 def route_after_intent(
@@ -46,13 +63,15 @@ def build_graph(
         return extract_details_node(state, extractor)
 
     graph = StateGraph(AgentState)
+    graph.add_node("reset_turn", reset_turn_state)
     graph.add_node("detect_language", detect_language_node)
     graph.add_node("classify_intent", classify_intent_node)
     graph.add_node("extract_details", extract)
     graph.add_node("safety_check", safety_check_node)
     graph.add_node("respond", respond_node)
 
-    graph.add_edge(START, "detect_language")
+    graph.add_edge(START, "reset_turn")
+    graph.add_edge("reset_turn", "detect_language")
     graph.add_edge("detect_language", "classify_intent")
 
     graph.add_conditional_edges(
@@ -68,16 +87,23 @@ def build_graph(
     graph.add_edge("safety_check", "respond")
     graph.add_edge("respond", END)
 
+    # Checkpointing is optional for stateless calls and tests.
     return graph.compile(checkpointer=checkpointer)
 
 
 @lru_cache
+def get_stateless_agent() -> CompiledStateGraph:
+    """Create an agent that does not save conversation checkpoints."""
+    return build_graph(extractor=make_structured_extractor())
+
+
+@lru_cache
 def get_agent() -> CompiledStateGraph:
-    """Create the agent with a persistent checkpointer."""
+    """Create the session agent with a persistent checkpointer when available."""
     settings = get_settings()
     database_url = settings.database_url
 
-    checkpointer: BaseCheckpointSaver
+    checkpointer: BaseCheckpointSaver = MemorySaver()
 
     if database_url.startswith(("postgresql://", "postgresql+psycopg://")):
         from langgraph.checkpoint.postgres import PostgresSaver
@@ -88,23 +114,34 @@ def get_agent() -> CompiledStateGraph:
             1,
         )
 
-        pool: ConnectionPool[Connection[dict[str, Any]]] = ConnectionPool(
-            conninfo=connection_string,
-            min_size=1,
-            max_size=10,
-            kwargs={
-                "autocommit": True,
-                "prepare_threshold": 0,
-                "row_factory": dict_row,
-            },
-            open=False,
-        )
-        pool.open(wait=True)
+        pool: ConnectionPool[Connection[dict[str, Any]]] | None = None
 
-        checkpointer = PostgresSaver(pool)
-        checkpointer.setup()
-    else:
-        checkpointer = MemorySaver()
+        try:
+            pool = ConnectionPool(
+                conninfo=connection_string,
+                min_size=1,
+                max_size=10,
+                timeout=POSTGRES_CONNECT_TIMEOUT,
+                kwargs={
+                    "autocommit": True,
+                    "prepare_threshold": 0,
+                    "row_factory": dict_row,
+                },
+                open=False,
+            )
+            pool.open(wait=True, timeout=POSTGRES_CONNECT_TIMEOUT)
+
+            postgres_checkpointer = PostgresSaver(pool)
+            postgres_checkpointer.setup()
+            checkpointer = postgres_checkpointer
+
+        except Exception:
+            logger.exception(
+                "PostgreSQL checkpointer initialization failed; "
+                "using in-memory checkpointing instead"
+            )
+            if pool is not None:
+                pool.close()
 
     return build_graph(
         extractor=make_structured_extractor(),
@@ -116,13 +153,17 @@ def run_agent(
     message: str,
     session_id: UUID | None = None,
 ) -> AgentState:
-    """Run the agent in the supplied chat session."""
-    thread_id = str(session_id) if session_id is not None else str(uuid4())
+    """Run a message with session persistence only when a session ID exists."""
+    if session_id is None:
+        return cast(
+            AgentState,
+            get_stateless_agent().invoke({"message": message}),
+        )
 
     return cast(
         AgentState,
         get_agent().invoke(
             {"message": message},
-            config={"configurable": {"thread_id": thread_id}},
+            config={"configurable": {"thread_id": str(session_id)}},
         ),
     )

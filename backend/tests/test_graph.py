@@ -1,31 +1,13 @@
-from typing import TypedDict
+from functools import lru_cache
+from uuid import UUID
 
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.graph import END, START, StateGraph
-from langgraph.graph.state import CompiledStateGraph
 
-from app.agent.graph import build_graph, route_after_intent
+import app.agent.graph as graph_module
+from app.agent.graph import build_graph, route_after_intent, run_agent
 from app.agent.nodes.clarify import clarify_question
 from app.agent.schemas import ServiceRequest
-
-
-class CheckpointTestState(TypedDict, total=False):
-    language: str
-    request: str
-    observed: str
-
-
-def build_checkpoint_test_graph() -> CompiledStateGraph:
-    def inspect_state(state: CheckpointTestState) -> CheckpointTestState:
-        return {"observed": (f"{state.get('language')}:{state.get('request')}")}
-
-    builder = StateGraph(CheckpointTestState)
-    builder.add_node("inspect", inspect_state)
-    builder.add_edge(START, "inspect")
-    builder.add_edge("inspect", END)
-
-    return builder.compile(checkpointer=MemorySaver())
 
 
 @pytest.mark.parametrize(
@@ -191,34 +173,148 @@ def test_graph_classifies_emergency_as_service_request() -> None:
     assert result["request"].urgency == "emergency"
 
 
-def test_checkpoint_restores_same_session_state() -> None:
-    graph = build_checkpoint_test_graph()
-    config = {"configurable": {"thread_id": "session-1"}}
+def test_build_graph_saves_state_with_checkpointer() -> None:
+    checkpointer = MemorySaver()
+    graph = build_graph(checkpointer=checkpointer)
+    config = {"configurable": {"thread_id": "integration-session"}}
 
-    graph.invoke(
-        {"language": "te", "request": "plumber"},
+    graph.invoke({"message": "Hello"}, config=config)
+
+    saved_state = graph.get_state(config)
+    assert saved_state.values["reply"] == "Hello! How can I help you today?"
+
+
+def test_run_agent_uses_session_id_as_thread_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class RecordingGraph:
+        def __init__(self) -> None:
+            self.input: dict[str, str] | None = None
+            self.config: dict[str, object] | None = None
+
+        def invoke(
+            self,
+            input: dict[str, str],
+            config: dict[str, object] | None = None,
+        ) -> dict[str, str]:
+            self.input = input
+            self.config = config
+            return {"reply": "recorded"}
+
+    recording_graph = RecordingGraph()
+
+    @lru_cache
+    def fake_get_agent() -> RecordingGraph:
+        return recording_graph
+
+    monkeypatch.setattr(graph_module, "get_agent", fake_get_agent)
+
+    session_id = UUID("12345678-1234-5678-1234-567812345678")
+    result = run_agent("Hello", session_id)
+
+    assert result["reply"] == "recorded"
+    assert recording_graph.input == {"message": "Hello"}
+    assert recording_graph.config == {"configurable": {"thread_id": str(session_id)}}
+
+
+def test_run_agent_without_session_uses_stateless_graph(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class RecordingGraph:
+        def __init__(self) -> None:
+            self.input: dict[str, str] | None = None
+            self.config: dict[str, object] | None = None
+
+        def invoke(
+            self,
+            input: dict[str, str],
+            config: dict[str, object] | None = None,
+        ) -> dict[str, str]:
+            self.input = input
+            self.config = config
+            return {"reply": "stateless"}
+
+    recording_graph = RecordingGraph()
+
+    @lru_cache
+    def unexpected_persistent_graph() -> RecordingGraph:
+        raise AssertionError("A request without a session must not use get_agent")
+
+    monkeypatch.setattr(
+        graph_module,
+        "get_stateless_agent",
+        lambda: recording_graph,
+    )
+    monkeypatch.setattr(
+        graph_module,
+        "get_agent",
+        unexpected_persistent_graph,
+    )
+
+    result = run_agent("Hello")
+
+    assert result["reply"] == "stateless"
+    assert recording_graph.input == {"message": "Hello"}
+    assert recording_graph.config is None
+
+
+def test_checkpointed_session_does_not_reuse_previous_turn_safety_data() -> None:
+    graph = build_graph(checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": "gas-follow-up-session"}}
+
+    first_result = graph.invoke(
+        {"message": "gas leak in my kitchen in Guntur"},
         config=config,
     )
 
-    result = graph.invoke(
-        {"language": "te"},
+    assert first_result["safety_steps"]
+
+    second_result = graph.invoke(
+        {"message": "thanks"},
         config=config,
     )
 
-    assert result["observed"] == "te:plumber"
+    assert second_result["intent"] == "thanks"
+    assert second_result["safety_steps"] == []
+    assert second_result["reply"] == ("You're welcome! Let me know if you need a home service.")
+    assert "Safety first:" not in second_result["reply"]
 
 
-def test_checkpoint_isolates_different_sessions() -> None:
-    graph = build_checkpoint_test_graph()
+def test_get_agent_falls_back_to_memory_when_postgres_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    closed = False
+    captured: dict[str, object] = {}
+    expected_graph = object()
 
-    graph.invoke(
-        {"language": "te", "request": "plumber"},
-        config={"configurable": {"thread_id": "session-1"}},
+    class BrokenPool:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def open(self, wait: bool = False, timeout: float = 30.0) -> None:
+            raise OSError("PostgreSQL is unavailable")
+
+        def close(self) -> None:
+            nonlocal closed
+            closed = True
+
+    settings = graph_module.get_settings().model_copy(
+        update={"database_url": "postgresql://user:password@localhost:5432/vaani"}
     )
 
-    result = graph.invoke(
-        {"language": "hi"},
-        config={"configurable": {"thread_id": "session-2"}},
-    )
+    def fake_build_graph(
+        extractor: object = None,
+        checkpointer: object = None,
+    ) -> object:
+        captured["checkpointer"] = checkpointer
+        return expected_graph
 
-    assert result["observed"] == "hi:None"
+    monkeypatch.setattr(graph_module, "get_settings", lambda: settings)
+    monkeypatch.setattr(graph_module, "ConnectionPool", BrokenPool)
+    monkeypatch.setattr(graph_module, "build_graph", fake_build_graph)
+
+    result = graph_module.get_agent()
+
+    assert result is expected_graph
+    assert isinstance(captured["checkpointer"], MemorySaver)
+    assert closed
