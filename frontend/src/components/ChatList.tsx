@@ -7,6 +7,7 @@ interface ChatListProps {
   loading: boolean;
   emptyState: ReactNode;
   onEditSubmit: (text: string) => void;
+  onQuickReply?: (text: string) => void;
 }
 
 export function ChatList({
@@ -14,11 +15,13 @@ export function ChatList({
   loading,
   emptyState,
   onEditSubmit,
+  onQuickReply = () => {},
 }: ChatListProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const list = listRef.current;
+
     if (list) {
       list.scrollTo({
         top: list.scrollHeight,
@@ -26,6 +29,10 @@ export function ChatList({
       });
     }
   }, [messages, loading]);
+
+  const latestAssistantIndex = messages
+    .map((message) => message.role)
+    .lastIndexOf("assistant");
 
   return (
     <div
@@ -35,11 +42,16 @@ export function ChatList({
       {messages.length === 0 ? (
         <div className="m-auto w-full">{emptyState}</div>
       ) : (
-        messages.map((message) => (
+        messages.map((message, index) => (
           <ChatMessage
             key={message.id}
             message={message}
             onEditSubmit={onEditSubmit}
+            onQuickReply={onQuickReply}
+            showQuickReplies={
+              message.role === "assistant" &&
+              index === latestAssistantIndex
+            }
             disabled={loading}
           />
         ))
