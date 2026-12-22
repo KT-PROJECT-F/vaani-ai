@@ -1,4 +1,4 @@
-"""Telegram channel webhook for text messages and voice notes."""
+"""Telegram channel webhook for text messages, voice notes and photos."""
 
 import logging
 from typing import Any
@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.agent.graph import run_agent
 from app.core.config import get_settings
+from app.llm.vision import diagnose_photo
 from app.voice.stt import STTUnavailableError, transcribe
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,11 @@ TELEGRAM_TIMEOUT_SECONDS = 10.0
 TELEGRAM_MAX_MESSAGE_LENGTH = 4096
 
 
-class AudioTooLargeError(RuntimeError):
+class FileTooLargeError(RuntimeError):
+    """Telegram file exceeds the configured size limit."""
+
+
+class AudioTooLargeError(FileTooLargeError):
     """Telegram voice note exceeds the configured audio size limit."""
 
 
@@ -71,12 +76,13 @@ async def _send_message(
         logger.warning("Telegram sendMessage failed")
 
 
-async def _download_voice(
+async def _download_file(
     token: str,
     file_id: str,
-    max_audio_bytes: int,
+    max_bytes: int,
+    file_kind: str,
 ) -> bytes | None:
-    """Resolve a Telegram file ID and download bounded audio data."""
+    """Resolve a Telegram file ID and download bounded file data."""
     get_file_url = f"https://api.telegram.org/bot{token}/getFile"
 
     try:
@@ -109,8 +115,8 @@ async def _download_voice(
 
             file_size = result.get("file_size")
 
-            if isinstance(file_size, int) and file_size > max_audio_bytes:
-                raise AudioTooLargeError
+            if isinstance(file_size, int) and file_size > max_bytes:
+                raise FileTooLargeError
 
             download_url = f"https://api.telegram.org/file/bot{token}/{file_path}"
 
@@ -121,29 +127,42 @@ async def _download_voice(
 
                 content_length = download.headers.get("content-length")
 
-                if (
-                    content_length
-                    and content_length.isdigit()
-                    and int(content_length) > max_audio_bytes
-                ):
-                    raise AudioTooLargeError
+                if content_length and content_length.isdigit() and int(content_length) > max_bytes:
+                    raise FileTooLargeError
 
                 async for chunk in download.aiter_bytes():
-                    if len(audio) + len(chunk) > max_audio_bytes:
-                        raise AudioTooLargeError
+                    if len(audio) + len(chunk) > max_bytes:
+                        raise FileTooLargeError
 
                     audio.extend(chunk)
 
             return bytes(audio)
 
     except httpx.TimeoutException:
-        logger.warning("Telegram voice file request timed out")
+        logger.warning("Telegram %s file request timed out", file_kind)
     except httpx.HTTPError:
-        logger.warning("Telegram voice file request failed")
+        logger.warning("Telegram %s file request failed", file_kind)
     except ValueError:
         logger.warning("Telegram getFile returned invalid JSON")
 
     return None
+
+
+async def _download_voice(
+    token: str,
+    file_id: str,
+    max_audio_bytes: int,
+) -> bytes | None:
+    """Download a bounded Telegram voice note."""
+    try:
+        return await _download_file(
+            token,
+            file_id,
+            max_audio_bytes,
+            "voice",
+        )
+    except FileTooLargeError as exc:
+        raise AudioTooLargeError from exc
 
 
 def _format_voice_reply(transcript: str, reply: str) -> str:
@@ -272,9 +291,106 @@ async def _handle_voice(
     )
 
 
+async def _handle_photo(
+    photos: list[Any],
+    caption: str,
+    chat_id: int,
+) -> None:
+    """Diagnose a Telegram photo and send the result."""
+    settings = get_settings()
+    token = settings.telegram_bot_token
+
+    if not token:
+        logger.warning("Telegram bot token is not configured; skipping photo")
+        return
+
+    max_image_bytes = settings.max_image_mb * 1024 * 1024
+
+    valid_photos = [
+        photo
+        for photo in photos
+        if isinstance(photo, dict)
+        and isinstance(photo.get("file_id"), str)
+        and photo["file_id"].strip()
+        and isinstance(photo.get("file_size"), int)
+        and photo["file_size"] > 0
+    ]
+
+    if not valid_photos:
+        logger.warning("Ignoring Telegram photo without valid file metadata")
+        return
+
+    allowed_photos = [photo for photo in valid_photos if photo["file_size"] <= max_image_bytes]
+
+    if not allowed_photos:
+        logger.warning("Telegram photo exceeds image size limit")
+        await _send_message(token, chat_id, "Image file too large.")
+        return
+
+    selected_photo = max(
+        allowed_photos,
+        key=lambda photo: photo["file_size"],
+    )
+
+    try:
+        image = await _download_file(
+            token,
+            selected_photo["file_id"],
+            max_image_bytes,
+            "photo",
+        )
+    except FileTooLargeError:
+        logger.warning("Telegram photo exceeds image size limit")
+        await _send_message(token, chat_id, "Image file too large.")
+        return
+
+    if not image:
+        logger.warning("Telegram photo download failed or returned empty data")
+        await _send_message(
+            token,
+            chat_id,
+            "Could not download the photo. Try again.",
+        )
+        return
+
+    try:
+        diagnosis = await run_in_threadpool(
+            diagnose_photo,
+            image,
+            "image/jpeg",
+            note=caption,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Telegram photo diagnosis failed (%s)",
+            type(exc).__name__,
+        )
+        diagnosis = None
+
+    if diagnosis is None:
+        logger.warning("Telegram photo diagnosis returned no result")
+        await _send_message(
+            token,
+            chat_id,
+            "Could not read the photo, describe the problem in text.",
+        )
+        return
+
+    reply = f"Service: {diagnosis.service.replace('_', ' ')}\nProblem: {diagnosis.problem}"
+
+    if diagnosis.hazard:
+        reply = f"WARNING: Stay away. Switch off power or gas if safe to do so.\n\n{reply}"
+
+    await _send_message(
+        token,
+        chat_id,
+        reply[:TELEGRAM_MAX_MESSAGE_LENGTH],
+    )
+
+
 @router.post("/webhook")
 async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
-    """Process Telegram text messages and voice notes."""
+    """Process Telegram text messages, voice notes and photos."""
     message = update.get("message")
 
     if not isinstance(message, dict):
@@ -283,11 +399,14 @@ async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
 
     text = message.get("text")
     voice = message.get("voice")
+    photos = message.get("photo")
+    caption = message.get("caption", "")
 
     has_text = isinstance(text, str) and bool(text.strip())
     has_voice = isinstance(voice, dict)
+    has_photo = isinstance(photos, list) and bool(photos)
 
-    if not has_text and not has_voice:
+    if not has_text and not has_voice and not has_photo:
         logger.info("Ignoring unsupported Telegram message")
         return {"ok": True}
 
@@ -299,11 +418,18 @@ async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
 
     chat_id = chat["id"]
 
+    if isinstance(photos, list) and photos:
+        await _handle_photo(
+            photos,
+            caption if isinstance(caption, str) else "",
+            chat_id,
+        )
+        return {"ok": True}
+
     if isinstance(voice, dict):
         await _handle_voice(voice, chat_id)
         return {"ok": True}
 
-    # Narrow the text type for mypy after the voice path returns.
     if not isinstance(text, str):
         return {"ok": True}
 
