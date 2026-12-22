@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, get_args
 
 from app.agent.schemas import PhotoDiagnosis, ServiceType
-from app.llm.vision import diagnose_photo
+from app.llm.vision import diagnose_photo, is_rate_limit_error
 
 logger = logging.getLogger(__name__)
 
@@ -50,47 +50,6 @@ def load_labels(path: Path = LABELS_PATH) -> list[dict[str, Any]]:
         raise ValueError("The image label dataset is empty")
 
     return labels
-
-
-def is_rate_limit_error(exc: BaseException) -> bool:
-    """Detect rate-limit errors, including nested exception groups."""
-    pending = [exc]
-    visited: set[int] = set()
-
-    while pending:
-        current = pending.pop()
-
-        if id(current) in visited:
-            continue
-        visited.add(id(current))
-
-        if isinstance(current, BaseExceptionGroup):
-            pending.extend(current.exceptions)
-
-        if getattr(current, "status_code", None) == 429:
-            return True
-
-        response = getattr(current, "response", None)
-        if getattr(response, "status_code", None) == 429:
-            return True
-
-        message = str(current).casefold()
-        markers = (
-            "rate limit",
-            "rate_limit",
-            "too many requests",
-            "resource_exhausted",
-        )
-        if any(marker in message for marker in markers):
-            return True
-
-        if current.__cause__ is not None:
-            pending.append(current.__cause__)
-
-        if current.__context__ is not None:
-            pending.append(current.__context__)
-
-    return False
 
 
 def score_predictions(
@@ -204,7 +163,7 @@ def run_evaluation(
             "hazard_positive": 0,
             "hazard_detected": 0,
             "hazard_recall": None,
-            "average_seconds": (sum(durations) / len(durations) if durations else None),
+            "average_seconds": None,
             "rate_limited": rate_limited,
         }
 

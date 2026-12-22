@@ -20,7 +20,7 @@ SUPPORTED_IMAGE_TYPES = {
 }
 
 
-def _is_rate_limit_error(exc: BaseException) -> bool:
+def is_rate_limit_error(exc: BaseException) -> bool:
     """Identify HTTP 429 and common provider rate-limit errors."""
     pending = [exc]
     seen: set[int] = set()
@@ -53,7 +53,8 @@ def _is_rate_limit_error(exc: BaseException) -> bool:
 
         if current.__cause__ is not None:
             pending.append(current.__cause__)
-        elif current.__context__ is not None:
+
+        if current.__context__ is not None:
             pending.append(current.__context__)
 
     return False
@@ -66,6 +67,10 @@ def diagnose_photo(
     language: Language = "en",
 ) -> PhotoDiagnosis | None:
     """Diagnose a home-service problem from an image using Gemini.
+
+    Returns None when diagnosis is unavailable or fails for a non-rate-limit
+    reason. Re-raises the original exception when a provider rate limit is
+    detected. Callers must handle provider rate-limit exceptions explicitly.
 
     This is a synchronous, blocking network call. Its total duration may
     exceed the configured request timeout because the client may retry
@@ -138,7 +143,7 @@ def diagnose_photo(
         return result
 
     except Exception as exc:
-        if _is_rate_limit_error(exc):
+        if is_rate_limit_error(exc):
             logger.warning(
                 "Photo diagnosis rate limit reached (%s): %s",
                 type(exc).__name__,

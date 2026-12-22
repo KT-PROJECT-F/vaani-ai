@@ -242,6 +242,48 @@ def test_run_evaluation_stops_on_rate_limit(
     assert "Image evaluation summary" in output
 
 
+def test_run_evaluation_returns_none_average_when_first_call_is_rate_limited(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    images_dir = tmp_path / "images"
+    images_dir.mkdir()
+
+    labels_path = tmp_path / "labels.jsonl"
+    label = {"file": "one.jpg", "service": "plumber", "hazard": False}
+    (images_dir / label["file"]).write_bytes(b"fake-image")
+    labels_path.write_text(json.dumps(label) + "\n", encoding="utf-8")
+
+    class RateLimitError(RuntimeError):
+        status_code = 429
+
+    def fake_diagnose(
+        image: bytes,
+        mime_type: str,
+        *,
+        note: str = "",
+    ) -> PhotoDiagnosis:
+        raise RateLimitError("Gemini rate limit exceeded")
+
+    timestamps = iter([0.0, 3.0])
+    monkeypatch.setattr(runner.time, "perf_counter", lambda: next(timestamps))
+
+    metrics = runner.run_evaluation(
+        labels_path=labels_path,
+        images_dir=images_dir,
+        diagnose_fn=fake_diagnose,
+    )
+
+    output = capsys.readouterr().out
+
+    assert metrics["total"] == 0
+    assert metrics["diagnosed"] == 0
+    assert metrics["average_seconds"] is None
+    assert metrics["rate_limited"] is True
+    assert "No images were evaluated." in output
+
+
 def test_run_evaluation_rejects_missing_image(tmp_path: Path) -> None:
     labels_path = tmp_path / "labels.jsonl"
     labels_path.write_text(
