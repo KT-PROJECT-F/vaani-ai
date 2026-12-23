@@ -96,3 +96,51 @@ make seed      # seed providers
 Read `CONTRIBUTING.md` before your first PR.
 
 Follow docs/daily-workflow.md every day.
+
+## Telegram bot — Local long polling
+
+Run the Telegram bot locally without a public webhook URL,
+ngrok or deployment.
+
+### Setup
+
+1. Create a Telegram bot using `@BotFather`.
+2. Set `TELEGRAM_BOT_TOKEN` in the project `.env` file.
+3. Start PostgreSQL and Redis:
+
+   ```bash
+   docker compose up -d db redis
+   ```
+
+4. Activate the backend virtual environment.
+
+### Run the bot
+
+```bash
+cd backend
+python -m app.channels.telegram_polling
+```
+
+Open your bot in Telegram and send a text message or voice note.
+
+The polling module:
+
+- Removes the existing webhook on startup.
+- Fetches updates using `getUpdates` with a 30-second timeout.
+- Reuses the existing Telegram webhook handler for text and voice.
+- Tracks update offsets to prevent duplicate processing within a session.
+- Retries failed requests with exponential backoff capped at 30 seconds.
+- Handles individual update failures without stopping the bot.
+- Keeps the bot token out of polling logs.
+
+Press `Ctrl+C` to stop the bot.
+
+**Note:** Do not run webhook mode and long polling simultaneously
+using the same bot token. Starting polling removes the existing webhook.
+
+### Run polling tests
+
+```bash
+cd backend
+python -m pytest tests/test_telegram_polling.py -v
+```
