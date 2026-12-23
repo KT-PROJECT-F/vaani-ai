@@ -15,21 +15,26 @@ from app.agent.nodes.manage import (
         ("Please cancel my booking", "cancel"),
         ("I want to cancel the appointment", "cancel"),
         ("Call off my booking", "cancel"),
+        ("delete my booking", "cancel"),
+        ("delete booking", "cancel"),
         # Telugu cancellation
         ("నా బుకింగ్ రద్దు చేయండి", "cancel"),
         ("నా బుకింగ్‌ను రద్దు చేయండి", "cancel"),
         ("బుకింగ్ క్యాన్సిల్ చేయండి", "cancel"),
         ("నా booking raddu cheyyandi", "cancel"),
+        ("నా బుకింగ్ క్యాన్సల్ చేయండి", "cancel"),
         # Hindi cancellation
         ("मेरी बुकिंग रद्द कर दो", "cancel"),
         ("मेरा बुकिंग कैंसल करो", "cancel"),
         ("बुकिंग रद्द करना है", "cancel"),
         ("meri booking cancel karo", "cancel"),
+        ("मेरी बुकिंग कैंसिल कर दो", "cancel"),
         # English rescheduling
         ("Reschedule my plumber booking", "reschedule"),
         ("Change my booking date", "reschedule"),
         ("Postpone my appointment", "reschedule"),
         ("Move my booking to tomorrow", "reschedule"),
+        ("change my plumber booking to 5 pm", "reschedule"),
         # Telugu rescheduling
         ("నా బుకింగ్ తేదీ మార్చండి", "reschedule"),
         ("బుకింగ్ సమయం మార్చండి", "reschedule"),
@@ -45,6 +50,7 @@ from app.agent.nodes.manage import (
         ("Where is my booking?", "status"),
         ("When will my booking arrive?", "status"),
         ("Please check my booking", "status"),
+        ("status of my booking", "status"),
         # Telugu status
         ("నా బుకింగ్ ఎక్కడ ఉంది?", "status"),
         ("నా బుకింగ్ ఎప్పుడు వస్తుంది?", "status"),
@@ -71,9 +77,17 @@ def test_detect_booking_action(message: str, expected: str) -> None:
         "Need a plumber tomorrow",
         "I need an electrician today",
         "నా ఇంట్లో ప్లంబర్ కావాలి",
-        "मुझे प्लंबर चाहिए",
+        "మార్చండి",
+        "ట్యాప్ మార్చాలి",
+        "पंखा बदल दो",
         "What services do you provide?",
         "I want to book a plumber",
+        "plumber kavali, eppudu vastaru?",
+        "प्लंबर चाहिए, कब आएगा?",
+        "gas leak, when will the technician arrive",
+        "need a plumber to move it to the other wall",
+        "నా బుకింగ్",
+        "मेरी बुकिंग",
     ],
 )
 def test_non_booking_messages_return_none(message: str) -> None:
@@ -85,6 +99,7 @@ def test_non_booking_messages_return_none(message: str) -> None:
     [
         "Cancel my booking and move it to tomorrow",
         "Please cancel and reschedule my booking",
+        "cancel and move it to tomorrow",
         "నా బుకింగ్ రద్దు చేసి రేపటికి మార్చండి",
         "मेरी बुकिंग रद्द करके कल के लिए बदल दो",
     ],
@@ -94,24 +109,75 @@ def test_reschedule_takes_priority_over_cancel(message: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("action", "language"),
+    "message",
     [
-        ("cancel", "en"),
-        ("cancel", "te"),
-        ("cancel", "hi"),
-        ("reschedule", "en"),
-        ("reschedule", "te"),
-        ("reschedule", "hi"),
-        ("status", "en"),
-        ("status", "te"),
-        ("status", "hi"),
+        "Don't cancel my booking",
+        "Do not cancel my booking",
+        "मेरी बुकिंग रद्द मत करो",
+        "मेरी बुकिंग कैंसल मत करो",
+        "నా బుకింగ్ రద్దు చేయవద్దు",
     ],
 )
-def test_booking_action_replies_exist(action: str, language: str) -> None:
-    reply = booking_action_reply(action, language)
+def test_negated_cancellation_returns_none(message: str) -> None:
+    assert detect_booking_action(message) is None
 
-    assert isinstance(reply, str)
-    assert reply.strip()
+
+@pytest.mark.parametrize(
+    ("action", "language", "expected"),
+    [
+        (
+            "cancel",
+            "en",
+            "I can help cancel your booking. Shall I proceed?",
+        ),
+        (
+            "cancel",
+            "te",
+            "మీ బుకింగ్‌ను రద్దు చేయడంలో సహాయం చేస్తాను. కొనసాగించనా?",
+        ),
+        (
+            "cancel",
+            "hi",
+            "मैं आपकी बुकिंग रद्द करने में मदद कर सकता हूँ। क्या आगे बढ़ूँ?",
+        ),
+        (
+            "reschedule",
+            "en",
+            "I can help reschedule your booking. What date and time would you prefer?",
+        ),
+        (
+            "reschedule",
+            "te",
+            "మీ బుకింగ్ సమయాన్ని మార్చడంలో సహాయం చేస్తాను. మీకు ఏ తేదీ, సమయం కావాలి?",
+        ),
+        (
+            "reschedule",
+            "hi",
+            "मैं आपकी बुकिंग का समय बदलने में मदद कर सकता हूँ। आप कौन सी तारीख और समय चाहेंगे?",
+        ),
+        (
+            "status",
+            "en",
+            "I can help check your booking status.",
+        ),
+        (
+            "status",
+            "te",
+            "మీ బుకింగ్ స్థితిని తెలుసుకోవడంలో సహాయం చేస్తాను.",
+        ),
+        (
+            "status",
+            "hi",
+            "मैं आपकी बुकिंग की स्थिति जानने में मदद कर सकता हूँ।",
+        ),
+    ],
+)
+def test_booking_action_replies(
+    action: str,
+    language: str,
+    expected: str,
+) -> None:
+    assert booking_action_reply(action, language) == expected
 
 
 @pytest.mark.parametrize(
