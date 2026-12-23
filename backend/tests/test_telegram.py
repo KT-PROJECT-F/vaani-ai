@@ -7,6 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.agent.schemas import PhotoDiagnosis
 from app.channels import telegram
 from app.core.config import get_settings
 from app.voice.stt import STTUnavailableError, Transcript
@@ -981,3 +982,312 @@ def test_long_voice_reply_sent_within_message_limit(
     assert message.startswith("Transcript: T")
     assert "\n\nAnswer: A" in message
     assert message.count("...") == 2
+
+
+PHOTO_FILE_ID = "photo-large"
+PHOTO_FILE_PATH = "photos/file_123.jpg"
+PHOTO_IMAGE = b"mock-jpeg-image"
+PHOTO_CAPTION = "Water leaking under my sink"
+
+PHOTO_DOWNLOAD_URL = f"https://api.telegram.org/file/bot{BOT_TOKEN}/{PHOTO_FILE_PATH}"
+
+
+@pytest.fixture
+def photo_update() -> dict:
+    return {
+        "update_id": 1004,
+        "message": {
+            "message_id": 3,
+            "chat": {"id": CHAT_ID},
+            "photo": [
+                {
+                    "file_id": "photo-small",
+                    "file_size": 100,
+                },
+                {
+                    "file_id": PHOTO_FILE_ID,
+                    "file_size": 1000,
+                },
+            ],
+            "caption": PHOTO_CAPTION,
+        },
+    }
+
+
+@pytest.fixture
+def fake_diagnose(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    diagnosis = Mock(
+        return_value=PhotoDiagnosis(
+            service="plumber",
+            problem="Water leaking from a pipe.",
+            hazard=False,
+            confidence=0.95,
+        )
+    )
+
+    monkeypatch.setattr(telegram, "diagnose_photo", diagnosis)
+    return diagnosis
+
+
+@pytest.fixture
+def fake_photo_http(
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+) -> tuple[Mock, AsyncMock, Mock, AsyncMock]:
+    constructor, get, stream, post = fake_voice_http
+
+    get.return_value.json.return_value = {
+        "ok": True,
+        "result": {
+            "file_id": PHOTO_FILE_ID,
+            "file_path": PHOTO_FILE_PATH,
+            "file_size": len(PHOTO_IMAGE),
+        },
+    }
+
+    download = stream.return_value.__aenter__.return_value
+    download.headers = {
+        "content-length": str(len(PHOTO_IMAGE)),
+    }
+
+    async def image_chunks():
+        yield PHOTO_IMAGE
+
+    download.aiter_bytes.side_effect = image_chunks
+
+    return constructor, get, stream, post
+
+
+def test_photo_selects_largest_allowed_and_sends_diagnosis(
+    client: TestClient,
+    photo_update: dict,
+    bot_settings: None,
+    fake_diagnose: Mock,
+    fake_photo_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    fake_agent: Mock,
+) -> None:
+    _, get, stream, post = fake_photo_http
+
+    oversized = get_settings().max_image_mb * 1024 * 1024 + 1
+
+    photo_update["message"]["photo"].append(
+        {
+            "file_id": "photo-oversized",
+            "file_size": oversized,
+        }
+    )
+
+    photo_update["message"]["photo"].reverse()
+
+    response = client.post(WEBHOOK_URL, json=photo_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    get.assert_awaited_once_with(
+        GET_FILE_URL,
+        params={"file_id": PHOTO_FILE_ID},
+    )
+
+    stream.assert_called_once_with(
+        "GET",
+        PHOTO_DOWNLOAD_URL,
+    )
+
+    fake_diagnose.assert_called_once_with(
+        PHOTO_IMAGE,
+        "image/jpeg",
+        note=PHOTO_CAPTION,
+    )
+
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Service: plumber\nProblem: Water leaking from a pipe.",
+        },
+    )
+
+
+def test_all_photos_oversized_are_not_downloaded(
+    client: TestClient,
+    photo_update: dict,
+    bot_settings: None,
+    fake_diagnose: Mock,
+    fake_photo_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, get, stream, post = fake_photo_http
+
+    oversized = get_settings().max_image_mb * 1024 * 1024 + 1
+
+    for photo in photo_update["message"]["photo"]:
+        photo["file_size"] = oversized
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=photo_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "exceeds image size limit" in caplog.text
+
+    get.assert_not_awaited()
+    stream.assert_not_called()
+    fake_diagnose.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Image file too large.",
+        },
+    )
+
+
+def test_photo_hazard_warning_is_first_line(
+    client: TestClient,
+    photo_update: dict,
+    bot_settings: None,
+    fake_diagnose: Mock,
+    fake_photo_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+) -> None:
+    _, _, _, post = fake_photo_http
+
+    fake_diagnose.return_value = PhotoDiagnosis(
+        service="electrician",
+        problem="Exposed electrical wiring.",
+        hazard=True,
+        confidence=0.98,
+    )
+
+    response = client.post(WEBHOOK_URL, json=photo_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    post.assert_awaited_once()
+
+    payload = post.call_args.kwargs["json"]
+    message = payload["text"]
+    first_line = message.splitlines()[0]
+
+    assert payload["chat_id"] == CHAT_ID
+    assert first_line.startswith("WARNING:")
+    assert "Stay away" in first_line
+    assert "Switch off power or gas" in first_line
+    assert "Service: electrician" in message
+    assert "Problem: Exposed electrical wiring." in message
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["none", "exception", "timeout"],
+)
+def test_photo_diagnosis_failure_returns_ok(
+    client: TestClient,
+    photo_update: dict,
+    bot_settings: None,
+    fake_diagnose: Mock,
+    fake_photo_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    _, _, _, post = fake_photo_http
+
+    if failure == "none":
+        fake_diagnose.return_value = None
+    elif failure == "timeout":
+        fake_diagnose.side_effect = TimeoutError(PHOTO_DOWNLOAD_URL)
+    else:
+        fake_diagnose.side_effect = RuntimeError(PHOTO_DOWNLOAD_URL)
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=photo_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "Telegram photo diagnosis" in caplog.text
+
+    fake_diagnose.assert_called_once()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not read the photo, describe the problem in text.",
+        },
+    )
+
+    assert BOT_TOKEN not in caplog.text
+    assert PHOTO_DOWNLOAD_URL not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["timeout", "connection-error", "http-status-error"],
+)
+def test_photo_download_failure_returns_ok(
+    client: TestClient,
+    photo_update: dict,
+    bot_settings: None,
+    fake_diagnose: Mock,
+    fake_photo_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    _, get, stream, post = fake_photo_http
+
+    if failure == "timeout":
+        stream.return_value.__aenter__.side_effect = httpx.ReadTimeout(PHOTO_DOWNLOAD_URL)
+    elif failure == "connection-error":
+        stream.return_value.__aenter__.side_effect = httpx.ConnectError(PHOTO_DOWNLOAD_URL)
+    else:
+        stream.return_value.__aenter__.return_value = httpx.Response(
+            500,
+            request=httpx.Request("GET", PHOTO_DOWNLOAD_URL),
+        )
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=photo_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "Telegram photo file request" in caplog.text
+
+    get.assert_awaited_once()
+    stream.assert_called_once_with("GET", PHOTO_DOWNLOAD_URL)
+    fake_diagnose.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": "Could not download the photo. Try again.",
+        },
+    )
+
+    assert BOT_TOKEN not in caplog.text
+    assert PHOTO_DOWNLOAD_URL not in caplog.text
+    assert GET_FILE_URL not in caplog.text
+
+
+def test_photo_without_caption_uses_empty_note(
+    client: TestClient,
+    photo_update: dict,
+    bot_settings: None,
+    fake_diagnose: Mock,
+    fake_photo_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+) -> None:
+    photo_update["message"].pop("caption")
+
+    response = client.post(WEBHOOK_URL, json=photo_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    fake_diagnose.assert_called_once_with(
+        PHOTO_IMAGE,
+        "image/jpeg",
+        note="",
+    )
