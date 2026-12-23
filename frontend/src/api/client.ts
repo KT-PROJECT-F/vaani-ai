@@ -1,8 +1,11 @@
 import axios from "axios";
 import type {
+  BookingResponse,
   ChatRequest,
   ChatResponse,
+  CreateBookingRequest,
   Provider,
+  ProviderSlot,
   VoiceResponse,
 } from "./types";
 
@@ -50,5 +53,33 @@ export async function getProviders(
   const { data } = await api.get<Provider[]>("/providers", {
     params: { service, city, ...(limit !== undefined ? { limit } : {}) },
   });
+  return data;
+}
+
+export async function getProviderSlots(
+  providerId: number,
+): Promise<ProviderSlot[]> {
+  const { data } = await api.get<ProviderSlot[]>(
+    `/providers/${providerId}/slots`,
+  );
+  return data;
+}
+
+export async function createBooking(
+  request: CreateBookingRequest,
+): Promise<BookingResponse> {
+  const { data } = await api.post<BookingResponse>(
+    "/bookings",
+    request,
+  );
+  return data;
+}
+
+export async function cancelBooking(
+  bookingId: number,
+): Promise<BookingResponse> {
+  const { data } = await api.post<BookingResponse>(
+    `/bookings/${bookingId}/cancel`,
+  );
   return data;
 }

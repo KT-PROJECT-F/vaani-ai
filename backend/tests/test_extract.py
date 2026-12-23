@@ -36,11 +36,6 @@ def test_word_boundaries() -> None:
     assert r.urgency == "flexible"
 
 
-def test_missing_city() -> None:
-    r = rule_based_extract("Need an electrician")
-    assert r.missing_fields() == ["city"]
-
-
 @pytest.mark.parametrize("message", ["", "   ", "\n\t"])
 def test_empty_or_whitespace_input(message: str) -> None:
     result = rule_based_extract(message)

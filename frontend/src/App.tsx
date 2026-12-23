@@ -198,6 +198,7 @@ export default function App() {
         messages={messages}
         loading={loading}
         onEditSubmit={submitText}
+        onQuickReply={submitText}
         emptyState={
           <div className="flex flex-col gap-3">
             <p className="text-center text-slate-500">

@@ -3,6 +3,30 @@ import type { ChatResponse } from "../api/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ResultCard } from "./ResultCard";
+import { QuickReplies } from "./QuickReplies";
+
+export const LOW_CONFIDENCE_HINT =
+  "Low speech confidence. Please check or edit this transcript.";
+
+const LANGUAGES: Record<string, string> = {
+  te: "Telugu",
+  telugu: "Telugu",
+  hi: "Hindi",
+  hindi: "Hindi",
+  en: "English",
+  english: "English",
+};
+
+function getLanguageLabel(language: string | null | undefined): string | null {
+  const normalized = language?.trim().toLowerCase();
+
+  if (!normalized) return null;
+
+  return (
+    LANGUAGES[normalized] ||
+    normalized.charAt(0).toUpperCase() + normalized.slice(1)
+  );
+}
 
 export type ChatMessageData =
   | {
@@ -46,12 +70,16 @@ export type NewChatMessage =
 interface ChatMessageProps {
   message: ChatMessageData;
   onEditSubmit: (text: string) => void;
+  onQuickReply?: (text: string) => void;
+  showQuickReplies?: boolean;
   disabled?: boolean;
 }
 
 export function ChatMessage({
   message,
   onEditSubmit,
+  onQuickReply = () => {},
+  showQuickReplies = false,
   disabled = false,
 }: ChatMessageProps) {
   const [editing, setEditing] = useState(false);
@@ -62,6 +90,13 @@ export function ChatMessage({
       <div className="flex w-full justify-start">
         <div className="w-full max-w-full">
           <ResultCard result={message.result} />
+          {showQuickReplies && (
+            <QuickReplies
+              request={message.result.request}
+              onSelect={onQuickReply}
+              disabled={disabled}
+            />
+          )}
         </div>
       </div>
     );
@@ -95,6 +130,11 @@ export function ChatMessage({
     setEditing(false);
     setDraft("");
   }
+
+  const languageLabel =
+    message.source === "voice"
+      ? getLanguageLabel(message.stt_language)
+      : null;
 
   return (
     <div className="flex w-full justify-end">
@@ -135,9 +175,9 @@ export function ChatMessage({
           <>
             <p className="whitespace-pre-wrap break-words">{message.text}</p>
 
-            {message.source === "voice" && message.stt_language && (
+            {message.source === "voice" && languageLabel && (
               <p className="mt-2 text-xs text-indigo-100">
-                Language: {message.stt_language}
+                Language: {languageLabel}
               </p>
             )}
 
@@ -145,7 +185,7 @@ export function ChatMessage({
               message.stt_confidence != null &&
               message.stt_confidence < 0.6 && (
                 <p className="mt-2 text-xs text-amber-100">
-                  Low speech confidence. Please check or edit this transcript.
+                  {LOW_CONFIDENCE_HINT}
                 </p>
               )}
 

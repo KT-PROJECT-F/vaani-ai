@@ -30,11 +30,13 @@ class Settings(BaseSettings):
     # Local fallbacks (16 GB laptops only)
     enable_local_fallbacks: bool = False
     ollama_base_url: str = "http://localhost:11434"
+    ollama_timeout_seconds: float = 90.0
     ollama_model: str = "llama3.1:8b"
     whisper_local_model: str = "small"
 
     # Speech
     max_audio_mb: int = 10
+    max_image_mb: int = 5
     groq_whisper_model: str = "whisper-large-v3"
     stt_timeout_seconds: float = 8.0
     tts_voice_te: str = "te-IN-ShrutiNeural"
