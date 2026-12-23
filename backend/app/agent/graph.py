@@ -33,14 +33,31 @@ POSTGRES_CONNECT_TIMEOUT = 2.0
 
 
 def reset_turn_state(state: AgentState) -> AgentState:
-    """Clear values that belong to the previous message in this session."""
+    """Clear only values that belong to the previous message."""
     return {
-        "language": "en",
         "intent": "other",
-        "request": ServiceRequest(),
         "safety_steps": [],
         "reply": "",
     }
+
+
+def merge_service_requests(
+    previous: ServiceRequest,
+    current: ServiceRequest,
+) -> ServiceRequest:
+    """Merge newly extracted details with the existing session request."""
+    return ServiceRequest(
+        service=(current.service if current.service != "unknown" else previous.service),
+        problem=(
+            current.problem
+            if current.service != "unknown" and current.problem
+            else previous.problem
+        ),
+        urgency=(current.urgency if current.urgency != "flexible" else previous.urgency),
+        city=current.city or previous.city,
+        area=current.area or previous.area,
+        time_window=current.time_window or previous.time_window,
+    )
 
 
 def route_after_intent(
@@ -50,6 +67,7 @@ def route_after_intent(
     if state.get("intent") in ("greeting", "thanks"):
         return "respond"
 
+    # Service requests and other messages use the normal service flow.
     return "extract_details"
 
 
@@ -60,7 +78,16 @@ def build_graph(
     """Build and compile the agent graph."""
 
     def extract(state: AgentState) -> AgentState:
-        return extract_details_node(state, extractor)
+        result = extract_details_node(state, extractor)
+        previous_request = state.get("request") or ServiceRequest()
+        current_request = result["request"]
+
+        return {
+            "request": merge_service_requests(
+                previous_request,
+                current_request,
+            )
+        }
 
     graph = StateGraph(AgentState)
     graph.add_node("reset_turn", reset_turn_state)

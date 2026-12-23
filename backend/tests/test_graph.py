@@ -318,3 +318,80 @@ def test_get_agent_falls_back_to_memory_when_postgres_is_unavailable(
     assert result is expected_graph
     assert isinstance(captured["checkpointer"], MemorySaver)
     assert closed
+
+
+def test_same_session_preserves_language_and_merges_request() -> None:
+    checkpointer = MemorySaver()
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        if "plumber" in text.lower():
+            return ServiceRequest(
+                service="plumber",
+                problem="Plumbing service required",
+            )
+
+        return ServiceRequest(
+            city="Guntur",
+            problem="Guntur",
+        )
+
+    graph = build_graph(
+        extractor=fake_extractor,
+        checkpointer=checkpointer,
+    )
+
+    config = {"configurable": {"thread_id": "same-session"}}
+
+    first_result = graph.invoke(
+        {"message": "I need a plumber"},
+        config=config,
+    )
+
+    assert first_result["language"] == "en"
+    assert first_result["request"].service == "plumber"
+
+    second_result = graph.invoke(
+        {"message": "Guntur"},
+        config=config,
+    )
+
+    assert second_result["language"] == "en"
+    assert second_result["request"].service == "plumber"
+    assert second_result["request"].city == "Guntur"
+
+
+def test_different_session_does_not_reuse_previous_request() -> None:
+    checkpointer = MemorySaver()
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        if "plumber" in text.lower():
+            return ServiceRequest(
+                service="plumber",
+                problem="Plumbing service required",
+            )
+
+        return ServiceRequest(
+            city="Guntur",
+            problem="Guntur",
+        )
+
+    graph = build_graph(
+        extractor=fake_extractor,
+        checkpointer=checkpointer,
+    )
+
+    first_config = {"configurable": {"thread_id": "first-session"}}
+    second_config = {"configurable": {"thread_id": "second-session"}}
+
+    graph.invoke(
+        {"message": "I need a plumber"},
+        config=first_config,
+    )
+
+    second_result = graph.invoke(
+        {"message": "Guntur"},
+        config=second_config,
+    )
+
+    assert second_result["request"].service == "unknown"
+    assert second_result["request"].city == "Guntur"
