@@ -18,8 +18,8 @@ const EXAMPLES = [
     text: "My kitchen sink is leaking badly and water is all over the floor. I need a plumber urgently this evening at Benz Circle, Vijayawada.",
   },
   {
-    language: "తె",
-    text: "మా ఇంట్లో కరెంట్ పోయింది, ఫ్యూజ్ ఎగిరిపోయింది. ఒక ఎలక్ట్రీషియన్‌ని గుంటూరుకి పంపండి, ఈరోజే కావాలి.",
+    language: "à°¤à±†",
+    text: "à°®à°¾ à°‡à°‚à°Ÿà±à°²à±‹ à°•à°°à±†à°‚à°Ÿà± à°ªà±‹à°¯à°¿à°‚à°¦à°¿, à°«à±à°¯à±‚à°œà± à°Žà°—à°¿à°°à°¿à°ªà±‹à°¯à°¿à°‚à°¦à°¿. à°’à°• à°Žà°²à°•à±à°Ÿà±à°°à±€à°·à°¿à°¯à°¨à±â€Œà°¨à°¿ à°—à±à°‚à°Ÿà±‚à°°à±à°•à°¿ à°ªà°‚à°ªà°‚à°¡à°¿, à°ˆà°°à±‹à°œà±‡ à°•à°¾à°µà°¾à°²à°¿.",
   },
   {
     language: "Mix",
@@ -30,20 +30,29 @@ const EXAMPLES = [
 export default function App() {
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<ChatMessageData[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Shared session ID for both voice and text requests.
+  const sessionIdRef = useRef<string | null>(null);
+
   const requestId = useRef(0);
   const messageId = useRef(0);
+
   const chatMutation = useSendChat();
   const voiceMutation = useSendVoice();
 
   const recorder = useRecorder((audio) => {
     void run(async (currentRequestId) => {
-      const response = await voiceMutation.mutateAsync(audio);
+      const response = await voiceMutation.mutateAsync({
+        audio,
+        sessionId: sessionIdRef.current,
+      });
 
+      // Ignore responses belonging to a cleared or outdated conversation.
       if (requestId.current !== currentRequestId) return;
+
+      sessionIdRef.current = response.session_id;
 
       addMessage({
         role: "user",
@@ -71,6 +80,7 @@ export default function App() {
 
   function addMessage(message: NewChatMessage) {
     const id = ++messageId.current;
+
     setMessages((previousMessages) => [
       ...previousMessages,
       {
@@ -81,12 +91,15 @@ export default function App() {
   }
 
   function handleClear() {
+    // Invalidate pending responses before clearing the session.
     requestId.current += 1;
+
+    sessionIdRef.current = null;
+
     setText("");
     setMessages([]);
     setError(null);
     setLoading(false);
-    setSessionId(null);
   }
 
   async function run(
@@ -126,11 +139,14 @@ export default function App() {
     void run(async (currentRequestId) => {
       const response = await chatMutation.mutateAsync({
         message: trimmedMessage,
-        session_id: sessionId,
+        ...(sessionIdRef.current
+          ? { session_id: sessionIdRef.current }
+          : {}),
       });
 
       if (requestId.current !== currentRequestId) return;
-      setSessionId(response.session_id);
+
+      sessionIdRef.current = response.session_id;
 
       addMessage({
         role: "assistant",
@@ -182,6 +198,7 @@ export default function App() {
             Speak a service request in Telugu, English, Hindi or a mix.
           </p>
         </div>
+
         {hasContent && (
           <Button
             type="button"
@@ -204,7 +221,9 @@ export default function App() {
             <p className="text-center text-slate-500">
               Your conversation will appear here.
             </p>
+
             <p className="text-sm text-slate-500">Try an example</p>
+
             {EXAMPLES.map(({ language, text: example }) => (
               <Button
                 key={example}
@@ -217,14 +236,14 @@ export default function App() {
                   aria-label={
                     language === "EN"
                       ? "English"
-                      : language === "తె"
+                      : language === "à°¤à±†"
                         ? "Telugu"
                         : "Mixed language"
                   }
                   title={
                     language === "EN"
                       ? "English"
-                      : language === "తె"
+                      : language === "à°¤à±†"
                         ? "Telugu"
                         : "Mixed language"
                   }
@@ -232,6 +251,7 @@ export default function App() {
                 >
                   {language}
                 </span>
+
                 {example}
               </Button>
             ))}
