@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useProviders } from "../hooks/useProviders";
 import { ProviderCard } from "../components/ProviderCard";
 import {
@@ -7,8 +7,32 @@ import {
 } from "../constants/businessRules";
 
 function ProvidersPage() {
-  const [service, setService] = useState("");
-  const [city, setCity] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const requestedService = searchParams.get("service") ?? "";
+  const requestedCity = searchParams.get("city") ?? "";
+
+  const service = SUPPORTED_SERVICES.includes(requestedService)
+    ? requestedService
+    : "";
+
+  const city = SUPPORTED_CITIES.includes(requestedCity)
+    ? requestedCity
+    : "";
+
+  const updateFilter = (key: "service" | "city", value: string) => {
+    setSearchParams((currentParams) => {
+      const nextParams = new URLSearchParams(currentParams);
+
+      if (value) {
+        nextParams.set(key, value);
+      } else {
+        nextParams.delete(key);
+      }
+
+      return nextParams;
+    });
+  };
 
   const {
     data: providers,
@@ -38,7 +62,7 @@ function ProvidersPage() {
           <select
             id="service"
             value={service}
-            onChange={(event) => setService(event.target.value)}
+            onChange={(event) => updateFilter("service", event.target.value)}
             className="w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900"
           >
             <option value="">Choose a service</option>
@@ -64,7 +88,7 @@ function ProvidersPage() {
           <select
             id="city"
             value={city}
-            onChange={(event) => setCity(event.target.value)}
+            onChange={(event) => updateFilter("city", event.target.value)}
             className="w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900"
           >
             <option value="">Choose a city</option>
