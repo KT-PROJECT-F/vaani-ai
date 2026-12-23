@@ -174,6 +174,10 @@ def run_evaluation(
     print("\nImage evaluation summary")
     print(f"Images attempted: {metrics['total']}")
     print(f"Successful diagnoses: {metrics['diagnosed']}")
+    print(
+        "Not diagnosed (counted as wrong): "
+        f"{metrics['total'] - metrics['diagnosed']}"
+    )
     print(f"Service accuracy: {metrics['service_accuracy']:.1%}")
     print(
         f"Hazard recall: {metrics['hazard_recall']:.1%}"
@@ -210,9 +214,13 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        run_evaluation(limit=args.limit)
+        metrics = run_evaluation(limit=args.limit)
     except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
         print(f"Image evaluation failed: {exc}")
+        return 1
+
+    if metrics["diagnosed"] == 0:
+        print("No photo was diagnosed. Check GOOGLE_API_KEY and the warnings above.")
         return 1
 
     return 0

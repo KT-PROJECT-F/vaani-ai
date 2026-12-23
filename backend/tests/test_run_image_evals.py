@@ -132,6 +132,7 @@ def test_load_labels_rejects_invalid_fields(tmp_path: Path) -> None:
 
 def test_run_evaluation_honors_limit_and_uses_fake_diagnosis(
     tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     images_dir = tmp_path / "images"
     images_dir.mkdir()
@@ -177,6 +178,65 @@ def test_run_evaluation_honors_limit_and_uses_fake_diagnosis(
     assert len(calls) == 1
     assert metrics["total"] == 1
     assert metrics["service_accuracy"] == 1
+    assert "Not diagnosed (counted as wrong): 0" in capsys.readouterr().out
+
+
+def test_main_returns_failure_when_no_photo_is_diagnosed(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["run_image_evals.py"])
+    monkeypatch.setattr(runner, "run_evaluation", lambda **kwargs: {"diagnosed": 0})
+
+    exit_code = runner.main()
+
+    assert exit_code == 1
+    assert "No photo was diagnosed. Check GOOGLE_API_KEY" in capsys.readouterr().out
+
+
+def test_run_evaluation_reports_undetected_photos_as_wrong(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    images_dir = tmp_path / "images"
+    images_dir.mkdir()
+    labels = [
+        {"file": "diagnosed.jpg", "service": "plumber", "hazard": False},
+        {"file": "not_diagnosed.jpg", "service": "electrician", "hazard": True},
+    ]
+    for label in labels:
+        (images_dir / label["file"]).write_bytes(label["file"].encode())
+
+    labels_path = tmp_path / "labels.jsonl"
+    labels_path.write_text(
+        "".join(json.dumps(label) + "\n" for label in labels),
+        encoding="utf-8",
+    )
+
+    def fake_diagnose(
+        image: bytes,
+        mime_type: str,
+        *,
+        note: str = "",
+    ) -> PhotoDiagnosis | None:
+        if image == b"not_diagnosed.jpg":
+            return None
+        return PhotoDiagnosis(
+            service="plumber",
+            problem="Leaking tap",
+            hazard=False,
+            confidence=0.9,
+        )
+
+    metrics = runner.run_evaluation(
+        labels_path=labels_path,
+        images_dir=images_dir,
+        diagnose_fn=fake_diagnose,
+    )
+
+    assert metrics["total"] == 2
+    assert metrics["diagnosed"] == 1
+    assert "Not diagnosed (counted as wrong): 1" in capsys.readouterr().out
 
 
 def test_run_evaluation_stops_on_rate_limit(
