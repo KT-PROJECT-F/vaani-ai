@@ -9,7 +9,10 @@ from app.agent.schemas import ServiceRequest
 from app.db.models import ChatSession
 
 
-def mock_run_agent(message: str) -> dict:
+def mock_run_agent(
+    message: str,
+    session_id: UUID | None = None,
+) -> dict:
     return {
         "message": message,
         "language": "en",
