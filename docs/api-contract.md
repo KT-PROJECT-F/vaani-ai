@@ -628,6 +628,12 @@ Returned when `booking_id` does not identify a booking.
 
 Returned when the booking is already cancelled or its status does not allow cancellation.
 
+**Authentication — not yet**
+
+The endpoint has no authentication: anyone who knows a `booking_id` can cancel that booking. This is a known gap until OTP login lands; the cancel endpoint must then check that the booking belongs to the caller.
+
+After a cancellation the slot can be booked again. The database allows at most one booking per slot that is not cancelled (see `docs/adr/0003-partial-unique-index-for-bookings.md`).
+
 ## Rate limiting
 
 The public API endpoints have per-IP rate limits:

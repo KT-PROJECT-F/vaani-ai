@@ -9,11 +9,13 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -72,8 +74,21 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+ACTIVE_BOOKING_CONDITION = "status <> 'cancelled'"
+
+
 class Booking(Base):
     __tablename__ = "bookings"
+    # A slot can have many cancelled bookings but at most one active one (ADR 0003).
+    __table_args__ = (
+        Index(
+            "uq_bookings_active_slot_id",
+            "slot_id",
+            unique=True,
+            postgresql_where=text(ACTIVE_BOOKING_CONDITION),
+            sqlite_where=text(ACTIVE_BOOKING_CONDITION),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)

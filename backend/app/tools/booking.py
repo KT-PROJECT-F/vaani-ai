@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import Booking, ChatSession, Provider, ProviderSlot, User, utcnow
@@ -139,7 +140,11 @@ def create_booking(db: Session, request: BookingIn) -> BookingResult:
             status="pending",
         )
         db.add(booking)
-        db.flush()
+        try:
+            db.flush()
+        except IntegrityError as exc:
+            # uq_bookings_active_slot_id: the slot already has an active booking.
+            raise BookingError(409, "Slot is already booked") from exc
 
         result = BookingResult(
             booking_id=booking.id,
