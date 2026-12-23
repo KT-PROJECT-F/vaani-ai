@@ -7,11 +7,12 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.base import Base
-from app.db.models import ChatSession, Provider, ProviderSlot, Service, User
+from app.db.models import Booking, ChatSession, Provider, ProviderSlot, Service, User
 from app.db.session import get_db
 from app.main import app
 
@@ -299,6 +300,97 @@ def test_create_booking_rejects_mismatched_provider_service(
         assert slot is not None and not slot.is_booked
 
 
+@pytest.mark.parametrize("initial_status", ["pending", "confirmed"])
+def test_cancel_booking_frees_slot_and_allows_rebooking(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+    initial_status: str,
+) -> None:
+    provider_id, slot_ids = seed_booking_data(db_session_factory)
+    slot_id = slot_ids[0]
+    booking_response = client.post(
+        "/api/v1/bookings",
+        json=booking_payload(provider_id, slot_id),
+    )
+    booking_id = booking_response.json()["booking_id"]
+
+    if initial_status == "confirmed":
+        with db_session_factory() as db:
+            booking = db.get(Booking, booking_id)
+            assert booking is not None
+            booking.status = "confirmed"
+            db.commit()
+
+    response = client.post(f"/api/v1/bookings/{booking_id}/cancel")
+
+    assert response.status_code == 200
+    assert response.json()["booking_id"] == booking_id
+    assert response.json()["status"] == "cancelled"
+    assert response.json()["slot"]["slot_id"] == slot_id
+
+    available_response = client.get(f"/api/v1/providers/{provider_id}/slots")
+    assert available_response.status_code == 200
+    assert slot_id in [slot["slot_id"] for slot in available_response.json()]
+
+    rebooking_response = client.post(
+        "/api/v1/bookings",
+        json=booking_payload(provider_id, slot_id),
+    )
+    assert rebooking_response.status_code == 201
+
+
+def test_cancel_booking_returns_404_for_unknown_booking(client: TestClient) -> None:
+    response = client.post("/api/v1/bookings/999/cancel")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Booking not found"}
+
+
+def test_cancel_booking_returns_409_when_already_cancelled(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    provider_id, slot_ids = seed_booking_data(db_session_factory)
+    booking_response = client.post(
+        "/api/v1/bookings",
+        json=booking_payload(provider_id, slot_ids[0]),
+    )
+    booking_id = booking_response.json()["booking_id"]
+
+    first_cancel = client.post(f"/api/v1/bookings/{booking_id}/cancel")
+    response = client.post(f"/api/v1/bookings/{booking_id}/cancel")
+
+    assert first_cancel.status_code == 200
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Booking is already cancelled"}
+
+
+def test_cancel_booking_rejects_non_cancellable_status(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    provider_id, slot_ids = seed_booking_data(db_session_factory)
+    booking_response = client.post(
+        "/api/v1/bookings",
+        json=booking_payload(provider_id, slot_ids[0]),
+    )
+    booking_id = booking_response.json()["booking_id"]
+
+    with db_session_factory() as db:
+        booking = db.get(Booking, booking_id)
+        assert booking is not None
+        booking.status = "completed"
+        db.commit()
+
+    response = client.post(f"/api/v1/bookings/{booking_id}/cancel")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Booking cannot be cancelled from status 'completed'"}
+    with db_session_factory() as db:
+        slot = db.get(ProviderSlot, slot_ids[0])
+        assert slot is not None and slot.is_booked
+
+
 @pytest.fixture
 def concurrent_booking_client(
     tmp_path: Path,
@@ -345,3 +437,77 @@ def test_concurrent_bookings_only_one_request_succeeds(
         statuses = [future.result() for future in futures]
 
     assert sorted(statuses) == [201, 409]
+
+
+def _book_slot(client: TestClient, provider_id: int, slot_id: int) -> int:
+    response = client.post("/api/v1/bookings", json=booking_payload(provider_id, slot_id))
+    assert response.status_code == 201
+    booking_id: int = response.json()["booking_id"]
+    return booking_id
+
+
+def test_database_rejects_second_active_booking_for_same_slot(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    provider_id, slot_ids = seed_booking_data(db_session_factory)
+    booking_id = _book_slot(client, provider_id, slot_ids[0])
+
+    with db_session_factory() as db:
+        existing = db.get(Booking, booking_id)
+        assert existing is not None
+        db.add(
+            Booking(
+                user_id=existing.user_id,
+                provider_id=existing.provider_id,
+                slot_id=existing.slot_id,
+                service_code=existing.service_code,
+                urgency=existing.urgency,
+                city=existing.city,
+                status="pending",
+            )
+        )
+        with pytest.raises(IntegrityError):
+            db.commit()
+
+
+def test_cancelled_bookings_do_not_block_the_slot(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    provider_id, slot_ids = seed_booking_data(db_session_factory)
+
+    for _ in range(2):
+        booking_id = _book_slot(client, provider_id, slot_ids[0])
+        assert client.post(f"/api/v1/bookings/{booking_id}/cancel").status_code == 200
+
+    _book_slot(client, provider_id, slot_ids[0])
+
+    with db_session_factory() as db:
+        statuses = sorted(db.scalars(select(Booking.status).where(Booking.slot_id == slot_ids[0])))
+    assert statuses == ["cancelled", "cancelled", "pending"]
+
+
+def test_create_booking_returns_409_when_index_blocks_duplicate(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    provider_id, slot_ids = seed_booking_data(db_session_factory)
+    _book_slot(client, provider_id, slot_ids[0])
+
+    # Simulate a slot flag that is out of sync with its active booking.
+    with db_session_factory() as db:
+        slot = db.get(ProviderSlot, slot_ids[0])
+        assert slot is not None
+        slot.is_booked = False
+        db.commit()
+
+    response = client.post("/api/v1/bookings", json=booking_payload(provider_id, slot_ids[0]))
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Slot is already booked"}
+    with db_session_factory() as db:
+        active = db.scalars(
+            select(Booking).where(Booking.slot_id == slot_ids[0], Booking.status != "cancelled")
+        ).all()
+    assert len(active) == 1

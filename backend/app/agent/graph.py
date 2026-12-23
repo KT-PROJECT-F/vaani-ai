@@ -4,19 +4,67 @@ Greetings and thanks go directly to response generation.
 Service requests and other messages go through extraction and safety checks.
 """
 
+import logging
 from functools import lru_cache
-from typing import Literal, cast
+from typing import Any, Literal, cast
+from uuid import UUID
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from psycopg import Connection
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 
 from app.agent.nodes.extract import Extractor, extract_details_node
 from app.agent.nodes.intent import classify_intent_node
 from app.agent.nodes.language import detect_language_node
 from app.agent.nodes.respond import respond_node
 from app.agent.nodes.safety import safety_check_node
+from app.agent.schemas import ServiceRequest
 from app.agent.state import AgentState
+from app.core.config import get_settings
 from app.llm.router import make_structured_extractor
+
+logger = logging.getLogger(__name__)
+
+POSTGRES_CONNECT_TIMEOUT = 2.0
+
+
+def reset_turn_state(state: AgentState) -> AgentState:
+    """Clear only values that belong to the previous message."""
+    return {
+        "intent": "other",
+        "safety_steps": [],
+        "reply": "",
+    }
+
+
+def merge_service_requests(
+    previous: ServiceRequest,
+    current: ServiceRequest,
+) -> ServiceRequest:
+    """Merge new details while keeping urgency scoped to the active service."""
+    is_new_service = current.service != "unknown" and current.service != previous.service
+
+    if is_new_service or current.urgency != "flexible":
+        urgency = current.urgency
+    else:
+        urgency = previous.urgency
+
+    return ServiceRequest(
+        service=(current.service if current.service != "unknown" else previous.service),
+        problem=(
+            current.problem
+            if current.service != "unknown" and current.problem
+            else previous.problem
+        ),
+        urgency=urgency,
+        city=current.city or previous.city,
+        area=current.area or previous.area,
+        time_window=current.time_window or previous.time_window,
+    )
 
 
 def route_after_intent(
@@ -30,18 +78,34 @@ def route_after_intent(
     return "extract_details"
 
 
-def build_graph(extractor: Extractor | None = None) -> CompiledStateGraph:
+def build_graph(
+    extractor: Extractor | None = None,
+    checkpointer: BaseCheckpointSaver | None = None,
+) -> CompiledStateGraph:
+    """Build and compile the agent graph."""
+
     def extract(state: AgentState) -> AgentState:
-        return extract_details_node(state, extractor)
+        result = extract_details_node(state, extractor)
+        previous_request = state.get("request") or ServiceRequest()
+        current_request = result["request"]
+
+        return {
+            "request": merge_service_requests(
+                previous_request,
+                current_request,
+            )
+        }
 
     graph = StateGraph(AgentState)
+    graph.add_node("reset_turn", reset_turn_state)
     graph.add_node("detect_language", detect_language_node)
     graph.add_node("classify_intent", classify_intent_node)
     graph.add_node("extract_details", extract)
     graph.add_node("safety_check", safety_check_node)
     graph.add_node("respond", respond_node)
 
-    graph.add_edge(START, "detect_language")
+    graph.add_edge(START, "reset_turn")
+    graph.add_edge("reset_turn", "detect_language")
     graph.add_edge("detect_language", "classify_intent")
 
     graph.add_conditional_edges(
@@ -57,14 +121,83 @@ def build_graph(extractor: Extractor | None = None) -> CompiledStateGraph:
     graph.add_edge("safety_check", "respond")
     graph.add_edge("respond", END)
 
-    # TODO (Pair 2, week 4): add a Postgres checkpointer for multi-turn memory.
-    return graph.compile()
+    # Checkpointing is optional for stateless calls and tests.
+    return graph.compile(checkpointer=checkpointer)
+
+
+@lru_cache
+def get_stateless_agent() -> CompiledStateGraph:
+    """Create an agent that does not save conversation checkpoints."""
+    return build_graph(extractor=make_structured_extractor())
 
 
 @lru_cache
 def get_agent() -> CompiledStateGraph:
-    return build_graph(make_structured_extractor())
+    """Create the session agent with a persistent checkpointer when available."""
+    settings = get_settings()
+    database_url = settings.database_url
+
+    checkpointer: BaseCheckpointSaver = MemorySaver()
+
+    if database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+        from langgraph.checkpoint.postgres import PostgresSaver
+
+        connection_string = database_url.replace(
+            "postgresql+psycopg://",
+            "postgresql://",
+            1,
+        )
+
+        pool: ConnectionPool[Connection[dict[str, Any]]] | None = None
+
+        try:
+            pool = ConnectionPool(
+                conninfo=connection_string,
+                min_size=1,
+                max_size=10,
+                timeout=POSTGRES_CONNECT_TIMEOUT,
+                kwargs={
+                    "autocommit": True,
+                    "prepare_threshold": 0,
+                    "row_factory": dict_row,
+                },
+                open=False,
+            )
+            pool.open(wait=True, timeout=POSTGRES_CONNECT_TIMEOUT)
+
+            postgres_checkpointer = PostgresSaver(pool)
+            postgres_checkpointer.setup()
+            checkpointer = postgres_checkpointer
+
+        except Exception:
+            logger.exception(
+                "PostgreSQL checkpointer initialization failed; "
+                "using in-memory checkpointing instead"
+            )
+            if pool is not None:
+                pool.close()
+
+    return build_graph(
+        extractor=make_structured_extractor(),
+        checkpointer=checkpointer,
+    )
 
 
-def run_agent(message: str) -> AgentState:
-    return cast(AgentState, get_agent().invoke({"message": message}))
+def run_agent(
+    message: str,
+    session_id: UUID | None = None,
+) -> AgentState:
+    """Run a message with session persistence only when a session ID exists."""
+    if session_id is None:
+        return cast(
+            AgentState,
+            get_stateless_agent().invoke({"message": message}),
+        )
+
+    return cast(
+        AgentState,
+        get_agent().invoke(
+            {"message": message},
+            config={"configurable": {"thread_id": str(session_id)}},
+        ),
+    )

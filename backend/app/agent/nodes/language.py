@@ -14,6 +14,14 @@ logger = logging.getLogger(__name__)
 
 TELUGU_SCRIPT = re.compile(r"[ఀ-౿]")
 DEVANAGARI_SCRIPT = re.compile(r"[ऀ-ॿ]")
+LOCATION_ONLY_MESSAGES = {
+    "hyderabad",
+    "vijayawada",
+    "guntur",
+    "visakhapatnam",
+    "vizag",
+    "tirupati",
+}
 
 ROMANIZED_HINDI = {
     "ghar",
@@ -146,12 +154,17 @@ def llm_detect_language(text: str) -> Language | None:
 
 
 def detect_language_node(state: AgentState) -> AgentState:
-    """Use LLM detection for romanized text and rules for native scripts."""
+    """Detect language while preserving it for ambiguous location-only turns."""
     text = state["message"]
 
-    # Native scripts are reliable; avoid unnecessary LLM calls.
     if TELUGU_SCRIPT.search(text) or DEVANAGARI_SCRIPT.search(text):
         return {"language": detect_language(text)}
+
+    previous_language = state.get("language")
+    normalized_text = text.strip().lower().strip(".,!? ")
+
+    if previous_language is not None and normalized_text in LOCATION_ONLY_MESSAGES:
+        return {"language": previous_language}
 
     language = llm_detect_language(text)
 
