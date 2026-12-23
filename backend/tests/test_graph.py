@@ -324,7 +324,7 @@ def test_same_session_preserves_language_and_merges_request() -> None:
     checkpointer = MemorySaver()
 
     def fake_extractor(text: str) -> ServiceRequest:
-        if "plumber" in text.lower():
+        if "ప్లంబర్" in text:
             return ServiceRequest(
                 service="plumber",
                 problem="Plumbing service required",
@@ -343,11 +343,11 @@ def test_same_session_preserves_language_and_merges_request() -> None:
     config = {"configurable": {"thread_id": "same-session"}}
 
     first_result = graph.invoke(
-        {"message": "I need a plumber"},
+        {"message": "నాకు ప్లంబర్ కావాలి"},
         config=config,
     )
 
-    assert first_result["language"] == "en"
+    assert first_result["language"] == "te"
     assert first_result["request"].service == "plumber"
 
     second_result = graph.invoke(
@@ -355,7 +355,7 @@ def test_same_session_preserves_language_and_merges_request() -> None:
         config=config,
     )
 
-    assert second_result["language"] == "en"
+    assert second_result["language"] == "te"
     assert second_result["request"].service == "plumber"
     assert second_result["request"].city == "Guntur"
 
@@ -394,4 +394,48 @@ def test_different_session_does_not_reuse_previous_request() -> None:
     )
 
     assert second_result["request"].service == "unknown"
+    assert second_result["request"].city == "Guntur"
+
+
+def test_new_service_does_not_inherit_previous_emergency_urgency() -> None:
+    checkpointer = MemorySaver()
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        if "gas leak" in text.lower():
+            return ServiceRequest(
+                service="plumber",
+                problem="Gas leak",
+                urgency="emergency",
+                city="Guntur",
+            )
+
+        return ServiceRequest(
+            service="painter",
+            problem="Painting required",
+            urgency="flexible",
+            city="Guntur",
+        )
+
+    graph = build_graph(
+        extractor=fake_extractor,
+        checkpointer=checkpointer,
+    )
+
+    config = {"configurable": {"thread_id": "urgency-follow-up-session"}}
+
+    first_result = graph.invoke(
+        {"message": "gas leak in Guntur"},
+        config=config,
+    )
+
+    assert first_result["request"].service == "plumber"
+    assert first_result["request"].urgency == "emergency"
+
+    second_result = graph.invoke(
+        {"message": "also need a painter next week"},
+        config=config,
+    )
+
+    assert second_result["request"].service == "painter"
+    assert second_result["request"].urgency == "flexible"
     assert second_result["request"].city == "Guntur"

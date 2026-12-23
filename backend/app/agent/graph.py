@@ -45,7 +45,14 @@ def merge_service_requests(
     previous: ServiceRequest,
     current: ServiceRequest,
 ) -> ServiceRequest:
-    """Merge newly extracted details with the existing session request."""
+    """Merge new details while keeping urgency scoped to the active service."""
+    is_new_service = current.service != "unknown" and current.service != previous.service
+
+    if is_new_service or current.urgency != "flexible":
+        urgency = current.urgency
+    else:
+        urgency = previous.urgency
+
     return ServiceRequest(
         service=(current.service if current.service != "unknown" else previous.service),
         problem=(
@@ -53,7 +60,7 @@ def merge_service_requests(
             if current.service != "unknown" and current.problem
             else previous.problem
         ),
-        urgency=(current.urgency if current.urgency != "flexible" else previous.urgency),
+        urgency=urgency,
         city=current.city or previous.city,
         area=current.area or previous.area,
         time_window=current.time_window or previous.time_window,
