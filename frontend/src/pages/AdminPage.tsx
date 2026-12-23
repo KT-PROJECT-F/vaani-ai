@@ -12,6 +12,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+
+import { serviceLabels } from "./admin/serviceLabels";
 import { sampleData } from "./admin/sampleData";
 
 const languageLabels: Record<string, string> = {
@@ -44,8 +46,8 @@ function AdminPage() {
     },
     {
       title: "Average Reply Time",
-      value: `${stats.averageReplyTime} min`,
-      description: "Average response time",
+      value: stats.averageReplyTime,
+      description: "Sample metric",
     },
   ];
 
@@ -66,6 +68,7 @@ function AdminPage() {
         </span>
       </div>
 
+      {/* Dashboard Statistics */}
       <section
         aria-label="Dashboard statistics"
         className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
@@ -88,7 +91,9 @@ function AdminPage() {
         ))}
       </section>
 
+      {/* City and Service Charts */}
       <section className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Requests by City */}
         <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <h2 className="mb-5 text-lg font-semibold text-slate-900">
             Requests by City
@@ -115,6 +120,48 @@ function AdminPage() {
           </div>
         </article>
 
+        {/* Requests by Service */}
+        <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <h2 className="mb-5 text-lg font-semibold text-slate-900">
+            Requests by Service
+          </h2>
+
+          <div className="h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={sampleData.requestsByService}
+                margin={{ top: 5, right: 10, left: -15, bottom: 65 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis
+                  dataKey="service"
+                  tickFormatter={(value) => serviceLabels[value] ?? value}
+                  interval={0}
+                  angle={-35}
+                  textAnchor="end"
+                  height={85}
+                  tick={{ fontSize: 10 }}
+                />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip
+                  labelFormatter={(label) =>
+                    serviceLabels[String(label)] ?? String(label)
+                  }
+                />
+                <Bar
+                  dataKey="requests"
+                  name="Requests"
+                  fill="#16a34a"
+                  radius={[5, 5, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </article>
+      </section>
+
+      {/* Language Mix */}
+      <section className="mb-6 grid grid-cols-1 gap-6">
         <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <h2 className="mb-5 text-lg font-semibold text-slate-900">
             Language Mix
@@ -155,6 +202,7 @@ function AdminPage() {
         </article>
       </section>
 
+      {/* Requests by Hour */}
       <section className="grid grid-cols-1 gap-6">
         <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <h2 className="mb-5 text-lg font-semibold text-slate-900">

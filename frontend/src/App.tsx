@@ -11,7 +11,6 @@ import { getErrorMessage } from "./api/errors";
 import { useRecorder } from "./hooks/useRecorder";
 import { useSendChat } from "./hooks/useSendChat";
 import { useSendVoice } from "./hooks/useSendVoice";
-import AdminPage from "./pages/AdminPage";
 
 const EXAMPLES = [
   {
@@ -34,7 +33,6 @@ export default function App() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showAdmin, setShowAdmin] = useState(false);
 
   const requestId = useRef(0);
   const messageId = useRef(0);
@@ -173,24 +171,6 @@ export default function App() {
     }
   }
 
-  // Keep this condition after all hooks to follow React's Rules of Hooks.
-  if (showAdmin) {
-    return (
-      <div className="min-h-dvh bg-slate-50">
-        <div className="border-b border-slate-200 bg-white px-4 py-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setShowAdmin(false)}
-          >
-            Back to Vaani AI
-          </Button>
-        </div>
-        <AdminPage />
-      </div>
-    );
-  }
-
   return (
     <main className="mx-auto flex h-dvh w-full max-w-2xl flex-col overflow-hidden px-4">
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 py-4">
@@ -203,26 +183,16 @@ export default function App() {
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        {hasContent && (
           <Button
             type="button"
             variant="outline"
-            onClick={() => setShowAdmin(true)}
+            onClick={handleClear}
+            className="shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2 text-slate-700 hover:bg-slate-100"
           >
-            Admin Dashboard
+            Clear
           </Button>
-
-          {hasContent && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleClear}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-slate-700 hover:bg-slate-100"
-            >
-              Clear
-            </Button>
-          )}
-        </div>
+        )}
       </header>
 
       <ChatList
@@ -236,6 +206,7 @@ export default function App() {
               Your conversation will appear here.
             </p>
             <p className="text-sm text-slate-500">Try an example</p>
+
             {EXAMPLES.map(({ language, text: example }) => (
               <Button
                 key={example}
