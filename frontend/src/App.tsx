@@ -18,8 +18,8 @@ const EXAMPLES = [
     text: "My kitchen sink is leaking badly and water is all over the floor. I need a plumber urgently this evening at Benz Circle, Vijayawada.",
   },
   {
-    language: "à°¤à±†",
-    text: "à°®à°¾ à°‡à°‚à°Ÿà±à°²à±‹ à°•à°°à±†à°‚à°Ÿà± à°ªà±‹à°¯à°¿à°‚à°¦à°¿, à°«à±à°¯à±‚à°œà± à°Žà°—à°¿à°°à°¿à°ªà±‹à°¯à°¿à°‚à°¦à°¿. à°’à°• à°Žà°²à°•à±à°Ÿà±à°°à±€à°·à°¿à°¯à°¨à±â€Œà°¨à°¿ à°—à±à°‚à°Ÿà±‚à°°à±à°•à°¿ à°ªà°‚à°ªà°‚à°¡à°¿, à°ˆà°°à±‹à°œà±‡ à°•à°¾à°µà°¾à°²à°¿.",
+    language: "తె",
+    text: "మా ఇంట్లో కరెంట్ పోయింది, ఫ్యూజ్ ఎగిరిపోయింది. ఒక ఎలక్ట్రీషియన్‌ని గుంటూరుకి పంపండి, ఈరోజే కావాలి.",
   },
   {
     language: "Mix",
@@ -236,14 +236,14 @@ export default function App() {
                   aria-label={
                     language === "EN"
                       ? "English"
-                      : language === "à°¤à±†"
+                      : language === "తె"
                         ? "Telugu"
                         : "Mixed language"
                   }
                   title={
                     language === "EN"
                       ? "English"
-                      : language === "à°¤à±†"
+                      : language === "తె"
                         ? "Telugu"
                         : "Mixed language"
                   }
