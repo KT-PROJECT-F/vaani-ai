@@ -86,6 +86,9 @@ def test_detect_booking_action(message: str, expected: str) -> None:
         "प्लंबर चाहिए, कब आएगा?",
         "gas leak, when will the technician arrive",
         "need a plumber to move it to the other wall",
+        "remove the old tap and change it",
+        "gas leak, remove the cylinder and change the regulator",
+        "don't cancel my booking",
         "నా బుకింగ్",
         "मेरी बुकिंग",
     ],
@@ -100,6 +103,7 @@ def test_non_booking_messages_return_none(message: str) -> None:
         "Cancel my booking and move it to tomorrow",
         "Please cancel and reschedule my booking",
         "cancel and move it to tomorrow",
+        "don't cancel my booking, move it to tomorrow",
         "నా బుకింగ్ రద్దు చేసి రేపటికి మార్చండి",
         "मेरी बुकिंग रद्द करके कल के लिए बदल दो",
     ],
@@ -112,10 +116,14 @@ def test_reschedule_takes_priority_over_cancel(message: str) -> None:
     "message",
     [
         "Don't cancel my booking",
+        "don’t cancel my booking",
         "Do not cancel my booking",
+        "I don't want to cancel my booking",
         "मेरी बुकिंग रद्द मत करो",
         "मेरी बुकिंग कैंसल मत करो",
         "నా బుకింగ్ రద్దు చేయవద్దు",
+        "నా బుకింగ్ క్యాన్సల్ చేయవద్దు",
+        "meri booking cancel nahi karna",
     ],
 )
 def test_negated_cancellation_returns_none(message: str) -> None:

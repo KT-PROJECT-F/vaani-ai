@@ -1,5 +1,6 @@
 """Rule-based detection of booking-management actions."""
 
+import re
 from typing import Literal
 
 from app.agent.nodes.extract import contains_any
@@ -8,8 +9,6 @@ from app.agent.schemas import Language
 BookingAction = Literal["cancel", "reschedule", "status"]
 
 
-# A booking-related word must be present before an individual action
-# can be treated as a booking-management request.
 BOOKING_CONTEXT_KEYWORDS = [
     "booking",
     "appointment",
@@ -51,7 +50,6 @@ CANCEL_KEYWORDS = [
     "radd karo",
     "booking hatao",
     "cancel kar do",
-    "cancel karo",
 ]
 
 
@@ -114,9 +112,7 @@ STATUS_KEYWORDS = [
     "track",
     "where",
     "when",
-    "details",
     "confirmation",
-    "update",
     "స్థితి",
     "ఎక్కడ",
     "ఎప్పుడు",
@@ -126,8 +122,6 @@ STATUS_KEYWORDS = [
     "eppudu",
     "vastaru",
     "vastadu",
-    "details",
-    "update",
     "स्थिति",
     "कहाँ",
     "कब",
@@ -143,68 +137,78 @@ STATUS_KEYWORDS = [
 ]
 
 
-CANCEL_NEGATION_KEYWORDS = [
-    "don't cancel",
-    "dont cancel",
-    "do not cancel",
-    "never cancel",
-    "don't delete",
-    "do not delete",
-    "రద్దు చేయవద్దు",
-    "రద్దు చేయొద్దు",
-    "క్యాన్సిల్ చేయవద్దు",
-    "క్యాన్సిల్ చేయొద్దు",
-    "రద్దు వద్దు",
-    "रद्द मत",
-    "मत रद्द",
-    "कैंसल मत",
-    "कैंसिल मत",
-    "रद्द नहीं",
-    "रद्द न करो",
-    "रद्द न करें",
-    "mat cancel",
-    "cancel mat",
-]
+def _has_negated_cancel(text: str) -> bool:
+    """Return True when a cancellation term is negated."""
+    normalized = text.lower().replace("’", "'").replace("‘", "'")
+
+    # English: "don't cancel", "do not want to cancel", "never delete".
+    english_negation = re.search(
+        r"\b(?:don't|dont|do not|doesn't|doesnt|didn't|didnt|never)\b"
+        r"(?:\s+\w+){0,4}\s+\b(?:cancel|delete|remove)\b",
+        normalized,
+    )
+    if english_negation:
+        return True
+
+    # Hindi: "cancel nahi karna", "रद्द मत करो", "कैंसल मत करो".
+    hindi_negation = re.search(
+        r"(?:रद्द|कैंसल|कैंसिल).{0,24}(?:मत|नहीं)"
+        r"|(?:मत|नहीं).{0,24}(?:रद्द|कैंसल|कैंसिल)"
+        r"|\b(?:cancel|delete|remove).{0,24}\b(?:nahi|nahin|mat)\b",
+        normalized,
+    )
+    if hindi_negation:
+        return True
+
+    # Telugu: "రద్దు చేయవద్దు", "క్యాన్సల్ చేయొద్దు".
+    telugu_negation = re.search(
+        r"(?:రద్దు|క్యాన్సిల్|క్యాన్సల్)"
+        r".{0,24}(?:వద్దు|చేయవద్దు|చేయొద్దు)",
+        normalized,
+    )
+    return telugu_negation is not None
 
 
 def detect_booking_action(message: str) -> BookingAction | None:
-    """Detect a booking-management action only when booking context exists.
+    """Detect a booking-management action.
 
-    Rescheduling takes priority over cancellation when both actions
-    are requested. A combined cancellation-and-move request is also
-    treated as a reschedule request.
+    Individual actions require explicit booking context. The exception is
+    an explicit English "cancel" combined with a reschedule action, such
+    as "cancel and move it to tomorrow".
 
-    Negated cancellation requests return None. This prevents a future
-    cancellation endpoint from acting on messages such as
-    "don't cancel my booking".
+    Negated cancellation is ignored, while a separate reschedule request
+    can still be detected. A known limitation is that a new-booking
+    question containing words such as "when" may be classified as
+    "status" when it also mentions booking context.
     """
-    text = message.lower().strip()
+    text = message.lower().strip().replace("’", "'").replace("‘", "'")
 
     if not text:
-        return None
-
-    # Never interpret a request not to cancel as a cancellation.
-    if contains_any(text, CANCEL_NEGATION_KEYWORDS):
         return None
 
     has_booking_context = contains_any(text, BOOKING_CONTEXT_KEYWORDS)
     has_cancel = contains_any(text, CANCEL_KEYWORDS)
     has_reschedule = contains_any(text, RESCHEDULE_KEYWORDS)
+    has_negated_cancel = _has_negated_cancel(text)
 
-    # Keep combined requests such as "cancel and move it to tomorrow"
-    # working, even if the word "booking" is omitted.
-    if has_cancel and has_reschedule:
+    # Do not count a negated cancellation as a cancellation request.
+    if has_negated_cancel:
+        has_cancel = False
+
+    # Only the explicit English verb "cancel" permits this exception.
+    # Generic "remove/change" combinations are not booking-management intent.
+    explicit_cancel = re.search(r"\bcancel\b", text) is not None
+    if has_reschedule and (has_booking_context or (has_cancel and explicit_cancel)):
         return "reschedule"
 
-    # Individual actions require an explicit booking-related word.
     if not has_booking_context:
         return None
 
-    if has_reschedule:
-        return "reschedule"
-
     if has_cancel:
         return "cancel"
+
+    if has_reschedule:
+        return "reschedule"
 
     if contains_any(text, STATUS_KEYWORDS):
         return "status"
@@ -212,7 +216,6 @@ def detect_booking_action(message: str) -> BookingAction | None:
     return None
 
 
-# Short replies for future use by the manage_booking agent node.
 BOOKING_ACTION_REPLIES: dict[str, dict[str, str]] = {
     "cancel": {
         "en": "I can help cancel your booking. Shall I proceed?",
