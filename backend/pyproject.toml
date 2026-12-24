@@ -22,7 +22,7 @@ dependencies = [
     "groq>=0.13",
     "edge-tts>=6.1.18",
     "arq>=0.26",
-    "langfuse>=2.55",
+    "langfuse>=5.2,<6",
     "httpx>=0.28",
 ]
 
