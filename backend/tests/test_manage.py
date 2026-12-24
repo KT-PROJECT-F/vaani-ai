@@ -57,6 +57,8 @@ from app.agent.nodes.manage import (
         ("When will my booking arrive?", "status"),
         ("Please check my booking", "status"),
         ("status of my booking", "status"),
+        ("show my booking details", "status"),
+        ("any update on my booking?", "status"),
         # Telugu status
         ("నా బుకింగ్ ఎక్కడ ఉంది?", "status"),
         ("నా బుకింగ్ ఎప్పుడు వస్తుంది?", "status"),
