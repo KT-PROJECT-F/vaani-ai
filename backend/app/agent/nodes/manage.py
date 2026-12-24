@@ -209,9 +209,6 @@ def detect_booking_action(message: str) -> BookingAction | None:
     if has_cancel:
         return "cancel"
 
-    if has_reschedule:
-        return "reschedule"
-
     if contains_any(text, STATUS_KEYWORDS):
         return "status"
 
