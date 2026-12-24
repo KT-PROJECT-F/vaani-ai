@@ -29,6 +29,12 @@ from app.agent.nodes.manage import (
         ("बुकिंग रद्द करना है", "cancel"),
         ("meri booking cancel karo", "cancel"),
         ("मेरी बुकिंग कैंसिल कर दो", "cancel"),
+        # A "not" elsewhere in the message must not hide the cancellation
+        ("प्लंबर नहीं आया, मेरी बुकिंग रद्द कर दो", "cancel"),
+        ("मुझे नहीं चाहिए, बुकिंग रद्द कर दो", "cancel"),
+        ("booking cancel kar do, plumber nahi aaya", "cancel"),
+        ("బుకింగ్ రద్దు చేయండి, నాకు వద్దు", "cancel"),
+        ("I don't need the plumber anymore, cancel my booking", "cancel"),
         # English rescheduling
         ("Reschedule my plumber booking", "reschedule"),
         ("Change my booking date", "reschedule"),
