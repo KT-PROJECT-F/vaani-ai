@@ -130,6 +130,14 @@ def test_reschedule_takes_priority_over_cancel(message: str) -> None:
         "నా బుకింగ్ రద్దు చేయవద్దు",
         "నా బుకింగ్ క్యాన్సల్ చేయవద్దు",
         "meri booking cancel nahi karna",
+        "मेरी बुकिंग रद्द न करें",
+        "मेरी बुकिंग रद्द न करो",
+        "mat cancel karo meri booking",
+        "meri booking cancel na karo",
+        "నా బుకింగ్ రద్దు చేయకండి",
+        "నా బుకింగ్ రద్దు చెయ్యొద్దు",
+        "naa booking cancel cheyyoddu",
+        "please don't call off my booking",
     ],
 )
 def test_negated_cancellation_returns_none(message: str) -> None:
