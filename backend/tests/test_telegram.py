@@ -1,14 +1,16 @@
 """Tests for the Telegram text message webhook."""
 
 import logging
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import ANY, AsyncMock, Mock
+from uuid import UUID
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.agent.schemas import PhotoDiagnosis
-from app.channels import telegram
+from app.channels import telegram, telegram_session
 from app.core.config import get_settings
 from app.voice.stt import STTUnavailableError, Transcript
 
@@ -17,6 +19,18 @@ BOT_TOKEN = "test-telegram-token"
 CHAT_ID = 123456789
 MESSAGE = "I need a plumber in Vijayawada"
 REPLY = "I can help you find a plumber in Vijayawada."
+
+
+@pytest.fixture(autouse=True)
+def use_test_database(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    monkeypatch.setattr(
+        telegram_session,
+        "get_session_factory",
+        lambda: db_session_factory,
+    )
 
 
 @pytest.fixture
@@ -82,7 +96,7 @@ def test_text_update_sends_agent_reply(
     assert response.status_code == 200
     assert response.json() == {"ok": True}
 
-    fake_agent.assert_called_once_with(MESSAGE)
+    fake_agent.assert_called_once_with(MESSAGE, ANY)
 
     constructor.assert_called_once_with(
         timeout=telegram.TELEGRAM_TIMEOUT_SECONDS,
@@ -176,7 +190,7 @@ def test_send_failure_returns_ok(
     assert "Telegram sendMessage" in caplog.text
     assert BOT_TOKEN not in caplog.text
 
-    fake_agent.assert_called_once_with(MESSAGE)
+    fake_agent.assert_called_once_with(MESSAGE, ANY)
     post.assert_awaited_once()
 
 
@@ -204,7 +218,7 @@ def test_http_status_failure_returns_ok(
     assert "Telegram sendMessage failed" in caplog.text
     assert BOT_TOKEN not in caplog.text
 
-    fake_agent.assert_called_once_with(MESSAGE)
+    fake_agent.assert_called_once_with(MESSAGE, ANY)
     post.assert_awaited_once()
 
 
@@ -228,7 +242,7 @@ def test_missing_token_skips_http_call(
     assert response.json() == {"ok": True}
     assert "Telegram bot token is not configured" in caplog.text
 
-    fake_agent.assert_called_once_with(MESSAGE)
+    fake_agent.assert_called_once_with(MESSAGE, ANY)
     constructor.assert_not_called()
     post.assert_not_awaited()
 
@@ -403,7 +417,7 @@ def test_voice_update_sends_transcript_and_reply(
         "voice.ogg",
     )
 
-    fake_agent.assert_called_once_with(VOICE_TRANSCRIPT)
+    fake_agent.assert_called_once_with(VOICE_TRANSCRIPT, ANY)
 
     post.assert_awaited_once_with(
         SEND_MESSAGE_URL,
@@ -760,7 +774,7 @@ def test_voice_agent_failure_returns_ok(
         "voice.ogg",
     )
 
-    fake_agent.assert_called_once_with(VOICE_TRANSCRIPT)
+    fake_agent.assert_called_once_with(VOICE_TRANSCRIPT, ANY)
     post.assert_awaited_once_with(
         SEND_MESSAGE_URL,
         json={
@@ -971,7 +985,7 @@ def test_long_voice_reply_sent_within_message_limit(
     assert response.status_code == 200
     assert response.json() == {"ok": True}
 
-    fake_agent.assert_called_once_with(long_transcript)
+    fake_agent.assert_called_once_with(long_transcript, ANY)
     post.assert_awaited_once()
 
     payload = post.call_args.kwargs["json"]
@@ -1290,4 +1304,189 @@ def test_photo_without_caption_uses_empty_note(
         PHOTO_IMAGE,
         "image/jpeg",
         note="",
+    )
+
+
+def test_text_messages_reuse_session(
+    client: TestClient,
+    text_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_http: tuple[Mock, AsyncMock],
+) -> None:
+    text_update["message"]["text"] = "I need a plumber"
+
+    first = client.post(WEBHOOK_URL, json=text_update)
+
+    text_update["message"]["text"] = "Hyderabad"
+    second = client.post(WEBHOOK_URL, json=text_update)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert fake_agent.call_count == 2
+
+    first_args = fake_agent.call_args_list[0].args
+    second_args = fake_agent.call_args_list[1].args
+
+    assert first_args[0] == "I need a plumber"
+    assert second_args[0] == "Hyderabad"
+    assert isinstance(first_args[1], UUID)
+    assert first_args[1] == second_args[1]
+
+
+def test_different_telegram_chats_are_isolated(
+    client: TestClient,
+    text_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_http: tuple[Mock, AsyncMock],
+) -> None:
+    first = client.post(WEBHOOK_URL, json=text_update)
+
+    text_update["message"]["chat"]["id"] = CHAT_ID + 1
+    second = client.post(WEBHOOK_URL, json=text_update)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert fake_agent.call_count == 2
+
+    first_session = fake_agent.call_args_list[0].args[1]
+    second_session = fake_agent.call_args_list[1].args[1]
+
+    assert isinstance(first_session, UUID)
+    assert isinstance(second_session, UUID)
+    assert first_session != second_session
+
+
+@pytest.mark.parametrize("command", ["/start", "/new"])
+def test_reset_command_creates_new_session(
+    client: TestClient,
+    text_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_http: tuple[Mock, AsyncMock],
+    command: str,
+) -> None:
+    _, post = fake_http
+
+    first = client.post(WEBHOOK_URL, json=text_update)
+    assert first.status_code == 200
+
+    first_session = fake_agent.call_args.args[1]
+
+    text_update["message"]["text"] = command
+    reset = client.post(WEBHOOK_URL, json=text_update)
+
+    assert reset.status_code == 200
+    assert fake_agent.call_count == 1
+
+    post.assert_awaited_with(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+        json={
+            "chat_id": CHAT_ID,
+            "text": telegram.WELCOME_MESSAGE,
+        },
+    )
+
+    text_update["message"]["text"] = "Hyderabad"
+    second = client.post(WEBHOOK_URL, json=text_update)
+
+    assert second.status_code == 200
+    assert fake_agent.call_count == 2
+
+    second_session = fake_agent.call_args.args[1]
+
+    assert isinstance(first_session, UUID)
+    assert isinstance(second_session, UUID)
+    assert first_session != second_session
+
+
+def test_database_failure_still_sends_reply(
+    client: TestClient,
+    text_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_http: tuple[Mock, AsyncMock],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, post = fake_http
+
+    def unavailable_database() -> None:
+        raise RuntimeError("Database unavailable")
+
+    monkeypatch.setattr(
+        telegram_session,
+        "get_session_factory",
+        unavailable_database,
+    )
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=text_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    fake_agent.assert_called_once_with(MESSAGE, None)
+
+    post.assert_awaited_once_with(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+        json={
+            "chat_id": CHAT_ID,
+            "text": REPLY,
+        },
+    )
+
+    assert "continuing without a session" in caplog.text
+
+
+@pytest.mark.parametrize("voice_first", [False, True])
+def test_text_and_voice_share_session(
+    client: TestClient,
+    text_update: dict,
+    voice_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_transcribe: AsyncMock,
+    fake_voice_http: tuple[Mock, AsyncMock, Mock, AsyncMock],
+    voice_first: bool,
+) -> None:
+    text_update["message"]["text"] = "I need a plumber"
+
+    fake_transcribe.return_value = Transcript(
+        text="Hyderabad",
+        language="en",
+        provider="groq-whisper",
+        confidence=0.95,
+    )
+
+    if voice_first:
+        first = client.post(WEBHOOK_URL, json=voice_update)
+        second = client.post(WEBHOOK_URL, json=text_update)
+        expected_messages = ["Hyderabad", "I need a plumber"]
+    else:
+        first = client.post(WEBHOOK_URL, json=text_update)
+        second = client.post(WEBHOOK_URL, json=voice_update)
+        expected_messages = ["I need a plumber", "Hyderabad"]
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json() == {"ok": True}
+    assert second.json() == {"ok": True}
+
+    assert fake_agent.call_count == 2
+
+    first_args = fake_agent.call_args_list[0].args
+    second_args = fake_agent.call_args_list[1].args
+
+    assert first_args[0] == expected_messages[0]
+    assert second_args[0] == expected_messages[1]
+
+    assert isinstance(first_args[1], UUID)
+    assert isinstance(second_args[1], UUID)
+    assert first_args[1] == second_args[1]
+
+    fake_transcribe.assert_awaited_once_with(
+        VOICE_AUDIO,
+        "voice.ogg",
     )
