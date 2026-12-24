@@ -5,7 +5,7 @@
 {"file": "leaking_pipe_under_sink.jpg", "service": "plumber", "hazard": false, "note": "सिंक के नीचे पाइप से पानी टपक रहा है"}
 {"file": "peeling_paint.jpg", "service": "painter", "hazard": false}
 {"file": "termite_damage_block.jpg", "service": "pest_control", "hazard": false, "note": "చెక్కకు చెదలు పట్టాయి"}
-{"file": "water_damage_ceiling.jpg", "service": "painter", "hazard": false}
+{"file": "water_damage_ceiling.jpg", "service": "painter", "hazard": false, "note": "The leak has already been fixed and the ceiling is dry; the water stain needs repainting."}
 {"file": "scorched_socket.jpg", "service": "electrician", "hazard": true, "note": "The lower socket is scorched and needs urgent electrical inspection."}
 {"file": "appliance_repair.jpg", "service": "appliance_repair", "hazard": false, "note": "The washing machine is broken and needs an appliance repair visit."}
 {"file": "ro_service.jpg", "service": "ro_service", "hazard": false, "note": "The RO purifier is not filtering water properly and needs service."}

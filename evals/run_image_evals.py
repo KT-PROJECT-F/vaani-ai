@@ -174,10 +174,7 @@ def run_evaluation(
     print("\nImage evaluation summary")
     print(f"Images attempted: {metrics['total']}")
     print(f"Successful diagnoses: {metrics['diagnosed']}")
-    print(
-        "Not diagnosed (counted as wrong): "
-        f"{metrics['total'] - metrics['diagnosed']}"
-    )
+    print(f"Not diagnosed (counted as wrong): {metrics['total'] - metrics['diagnosed']}")
     print(f"Service accuracy: {metrics['service_accuracy']:.1%}")
     print(
         f"Hazard recall: {metrics['hazard_recall']:.1%}"
