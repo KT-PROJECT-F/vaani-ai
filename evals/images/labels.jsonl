@@ -1,0 +1,13 @@
+{"file": "air_conditioner_india.jpg", "service": "ac_repair", "hazard": false}
+{"file": "broken_door.jpg", "service": "carpenter", "hazard": false, "note": "The door panels are damaged and need a carpenter to repair them."}
+{"file": "electrical_fire_damage.jpg", "service": "electrician", "hazard": true}
+{"file": "electrical_panel_exposed_wiring.jpg", "service": "electrician", "hazard": true, "note": "స్విచ్ బోర్డులో వైర్లు బయటకు కనిపిస్తున్నాయి"}
+{"file": "leaking_pipe_under_sink.jpg", "service": "plumber", "hazard": false, "note": "सिंक के नीचे पाइप से पानी टपक रहा है"}
+{"file": "peeling_paint.jpg", "service": "painter", "hazard": false}
+{"file": "termite_damage_block.jpg", "service": "pest_control", "hazard": false, "note": "చెక్కకు చెదలు పట్టాయి"}
+{"file": "water_damage_ceiling.jpg", "service": "painter", "hazard": false, "note": "The leak has already been fixed and the ceiling is dry; the water stain needs repainting."}
+{"file": "scorched_socket.jpg", "service": "electrician", "hazard": true, "note": "The lower socket is scorched and needs urgent electrical inspection."}
+{"file": "appliance_repair.jpg", "service": "appliance_repair", "hazard": false, "note": "The washing machine is broken and needs an appliance repair visit."}
+{"file": "ro_service.jpg", "service": "ro_service", "hazard": false, "note": "The RO purifier is not filtering water properly and needs service."}
+{"file": "house_cleaning.jpg", "service": "house_cleaning", "hazard": false, "note": "Please clean the living room; clutter has accumulated on and around the coffee table."}
+{"file": "water_tanker.jpg", "service": "water_tanker", "hazard": false}
