@@ -139,36 +139,30 @@ STATUS_KEYWORDS = [
 ]
 
 
+# The negation must sit right next to the cancel word, so a "not" in another
+# part of the message does not hide a real cancellation.
+NEGATED_CANCEL_PATTERNS = [
+    # English: "don't cancel", "do not want to cancel", "don't call off"
+    r"\b(?:don't|dont|do not|doesn't|doesnt|didn't|didnt|never)"
+    r"(?:\s+(?:want|wish|need|to|please|ever)){0,3}"
+    r"\s+(?:cancel|delete|remove|call off)\b",
+    # Hindi: "रद्द मत करो", "रद्द न करें", "रद्द नहीं करना", "मत रद्द करो"
+    r"(?:रद्द|कैंसल|कैंसिल)\s+(?:करना\s+)?(?:मत|नहीं|ना|न)(?=\s|$)",
+    r"(?:मत|नहीं)\s+(?:रद्द|कैंसल|कैंसिल)",
+    # Romanized Hindi: "cancel nahi karna", "cancel na karo", "mat cancel karo"
+    r"\b(?:cancel|delete|remove|radd|rad)\s+(?:karna\s+)?(?:nahi|nahin|mat|na(?=\s+kar))\b",
+    r"\b(?:mat|nahi|nahin)\s+(?:cancel|delete|remove|radd|rad)\b",
+    # Telugu: "రద్దు చేయవద్దు", "రద్దు చేయకండి", "క్యాన్సల్ చెయ్యొద్దు"
+    r"(?:రద్దు|క్యాన్సిల్|క్యాన్సల్)\s*"
+    r"(?:వద్దు|చేయవద్దు|చేయొద్దు|చెయ్యవద్దు|చెయ్యొద్దు|చేయకండి|చెయ్యకండి|చేయకు|చెయ్యకు)",
+    # Romanized Telugu: "cancel cheyyoddu", "raddu cheyakandi", "cancel vaddu"
+    r"\b(?:cancel|raddu)\s+(?:chey+(?:oddu|avaddu|akandi|aku)|v[ao]ddu)\b",
+]
+
+
 def _has_negated_cancel(text: str) -> bool:
-    """Return True when a cancellation term is negated."""
-    normalized = text.lower().replace("’", "'").replace("‘", "'")
-
-    # English: "don't cancel", "do not want to cancel", "never delete".
-    english_negation = re.search(
-        r"\b(?:don't|dont|do not|doesn't|doesnt|didn't|didnt|never)\b"
-        r"(?:\s+\w+){0,4}\s+\b(?:cancel|delete|remove)\b",
-        normalized,
-    )
-    if english_negation:
-        return True
-
-    # Hindi: "cancel nahi karna", "रद्द मत करो", "कैंसल मत करो".
-    hindi_negation = re.search(
-        r"(?:रद्द|कैंसल|कैंसिल).{0,24}(?:मत|नहीं)"
-        r"|(?:मत|नहीं).{0,24}(?:रद्द|कैंसल|कैंसिल)"
-        r"|\b(?:cancel|delete|remove).{0,24}\b(?:nahi|nahin|mat)\b",
-        normalized,
-    )
-    if hindi_negation:
-        return True
-
-    # Telugu: "రద్దు చేయవద్దు", "క్యాన్సల్ చేయొద్దు".
-    telugu_negation = re.search(
-        r"(?:రద్దు|క్యాన్సిల్|క్యాన్సల్)"
-        r".{0,24}(?:వద్దు|చేయవద్దు|చేయొద్దు)",
-        normalized,
-    )
-    return telugu_negation is not None
+    """Return True when a cancellation word is directly negated."""
+    return any(re.search(pattern, text) for pattern in NEGATED_CANCEL_PATTERNS)
 
 
 def detect_booking_action(message: str) -> BookingAction | None:
