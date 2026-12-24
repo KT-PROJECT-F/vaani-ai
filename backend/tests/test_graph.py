@@ -1,7 +1,11 @@
+from contextlib import nullcontext
 from functools import lru_cache
+from typing import Any
 from uuid import UUID
 
 import pytest
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langgraph.checkpoint.memory import MemorySaver
 
 import app.agent.graph as graph_module
@@ -187,6 +191,12 @@ def test_build_graph_saves_state_with_checkpointer() -> None:
 def test_run_agent_uses_session_id_as_thread_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        graph_module,
+        "tracing_context",
+        lambda session_id=None: nullcontext([]),
+    )
+
     class RecordingGraph:
         def __init__(self) -> None:
             self.input: dict[str, str] | None = None
@@ -217,9 +227,55 @@ def test_run_agent_uses_session_id_as_thread_id(
     assert recording_graph.config == {"configurable": {"thread_id": str(session_id)}}
 
 
+def test_run_agent_passes_tracing_callbacks_to_graph(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    callback = BaseCallbackHandler()
+    monkeypatch.setattr(
+        graph_module,
+        "tracing_context",
+        lambda session_id=None: nullcontext([callback]),
+    )
+
+    class RecordingGraph:
+        def __init__(self) -> None:
+            self.config: dict[str, object] | None = None
+
+        def invoke(
+            self,
+            input: dict[str, str],
+            config: dict[str, object] | None = None,
+        ) -> dict[str, str]:
+            self.config = config
+            return {"reply": "recorded"}
+
+    recording_graph = RecordingGraph()
+
+    @lru_cache
+    def fake_get_agent() -> RecordingGraph:
+        return recording_graph
+
+    monkeypatch.setattr(graph_module, "get_agent", fake_get_agent)
+
+    session_id = UUID("12345678-1234-5678-1234-567812345678")
+    result = run_agent("Hello", session_id)
+
+    assert result["reply"] == "recorded"
+    assert recording_graph.config == {
+        "configurable": {"thread_id": str(session_id)},
+        "callbacks": [callback],
+    }
+
+
 def test_run_agent_without_session_uses_stateless_graph(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        graph_module,
+        "tracing_context",
+        lambda session_id=None: nullcontext([]),
+    )
+
     class RecordingGraph:
         def __init__(self) -> None:
             self.input: dict[str, str] | None = None
@@ -439,3 +495,55 @@ def test_new_service_does_not_inherit_previous_emergency_urgency() -> None:
     assert second_result["request"].service == "painter"
     assert second_result["request"].urgency == "flexible"
     assert second_result["request"].city == "Guntur"
+
+
+def test_run_agent_continues_when_tracing_callback_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A tracing callback failure must not interrupt agent execution."""
+    callback_calls: list[bool] = []
+    model_results: list[str] = []
+
+    class BrokenTracingCallback(BaseCallbackHandler):
+        def on_chat_model_start(self, *args: Any, **kwargs: Any) -> None:
+            callback_calls.append(True)
+            raise RuntimeError("Simulated tracing failure")
+
+    callback = BrokenTracingCallback()
+
+    monkeypatch.setattr(
+        graph_module,
+        "tracing_context",
+        lambda session_id=None: nullcontext([callback]),
+    )
+
+    model = FakeListChatModel(
+        responses=["Tracing test response"],
+    )
+
+    def extractor(text: str) -> ServiceRequest:
+        response = model.invoke("Test tracing callback")
+        model_results.append(str(response.content))
+
+        return ServiceRequest(
+            service="plumber",
+            problem="Kitchen sink leaking",
+            urgency="today",
+            city="Guntur",
+            time_window="evening",
+        )
+
+    agent = build_graph(extractor)
+    monkeypatch.setattr(
+        graph_module,
+        "get_stateless_agent",
+        lambda: agent,
+    )
+
+    result = run_agent("Need a plumber in Guntur")
+
+    assert callback_calls == [True]
+    assert model_results == ["Tracing test response"]
+    assert result["request"].service == "plumber"
+    assert result["request"].city == "Guntur"
+    assert result["request"].urgency == "today"
