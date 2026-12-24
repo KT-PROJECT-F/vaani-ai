@@ -1,6 +1,11 @@
-import pytest
+from functools import lru_cache
+from uuid import UUID
 
-from app.agent.graph import build_graph, route_after_intent
+import pytest
+from langgraph.checkpoint.memory import MemorySaver
+
+import app.agent.graph as graph_module
+from app.agent.graph import build_graph, route_after_intent, run_agent
 from app.agent.nodes.clarify import clarify_question
 from app.agent.schemas import ServiceRequest
 
@@ -166,3 +171,271 @@ def test_graph_classifies_emergency_as_service_request() -> None:
 
     assert result["intent"] == "service_request"
     assert result["request"].urgency == "emergency"
+
+
+def test_build_graph_saves_state_with_checkpointer() -> None:
+    checkpointer = MemorySaver()
+    graph = build_graph(checkpointer=checkpointer)
+    config = {"configurable": {"thread_id": "integration-session"}}
+
+    graph.invoke({"message": "Hello"}, config=config)
+
+    saved_state = graph.get_state(config)
+    assert saved_state.values["reply"] == "Hello! How can I help you today?"
+
+
+def test_run_agent_uses_session_id_as_thread_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class RecordingGraph:
+        def __init__(self) -> None:
+            self.input: dict[str, str] | None = None
+            self.config: dict[str, object] | None = None
+
+        def invoke(
+            self,
+            input: dict[str, str],
+            config: dict[str, object] | None = None,
+        ) -> dict[str, str]:
+            self.input = input
+            self.config = config
+            return {"reply": "recorded"}
+
+    recording_graph = RecordingGraph()
+
+    @lru_cache
+    def fake_get_agent() -> RecordingGraph:
+        return recording_graph
+
+    monkeypatch.setattr(graph_module, "get_agent", fake_get_agent)
+
+    session_id = UUID("12345678-1234-5678-1234-567812345678")
+    result = run_agent("Hello", session_id)
+
+    assert result["reply"] == "recorded"
+    assert recording_graph.input == {"message": "Hello"}
+    assert recording_graph.config == {"configurable": {"thread_id": str(session_id)}}
+
+
+def test_run_agent_without_session_uses_stateless_graph(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class RecordingGraph:
+        def __init__(self) -> None:
+            self.input: dict[str, str] | None = None
+            self.config: dict[str, object] | None = None
+
+        def invoke(
+            self,
+            input: dict[str, str],
+            config: dict[str, object] | None = None,
+        ) -> dict[str, str]:
+            self.input = input
+            self.config = config
+            return {"reply": "stateless"}
+
+    recording_graph = RecordingGraph()
+
+    @lru_cache
+    def unexpected_persistent_graph() -> RecordingGraph:
+        raise AssertionError("A request without a session must not use get_agent")
+
+    monkeypatch.setattr(
+        graph_module,
+        "get_stateless_agent",
+        lambda: recording_graph,
+    )
+    monkeypatch.setattr(
+        graph_module,
+        "get_agent",
+        unexpected_persistent_graph,
+    )
+
+    result = run_agent("Hello")
+
+    assert result["reply"] == "stateless"
+    assert recording_graph.input == {"message": "Hello"}
+    assert recording_graph.config is None
+
+
+def test_checkpointed_session_does_not_reuse_previous_turn_safety_data() -> None:
+    graph = build_graph(checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": "gas-follow-up-session"}}
+
+    first_result = graph.invoke(
+        {"message": "gas leak in my kitchen in Guntur"},
+        config=config,
+    )
+
+    assert first_result["safety_steps"]
+
+    second_result = graph.invoke(
+        {"message": "thanks"},
+        config=config,
+    )
+
+    assert second_result["intent"] == "thanks"
+    assert second_result["safety_steps"] == []
+    assert second_result["reply"] == ("You're welcome! Let me know if you need a home service.")
+    assert "Safety first:" not in second_result["reply"]
+
+
+def test_get_agent_falls_back_to_memory_when_postgres_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    closed = False
+    captured: dict[str, object] = {}
+    expected_graph = object()
+
+    class BrokenPool:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def open(self, wait: bool = False, timeout: float = 30.0) -> None:
+            raise OSError("PostgreSQL is unavailable")
+
+        def close(self) -> None:
+            nonlocal closed
+            closed = True
+
+    settings = graph_module.get_settings().model_copy(
+        update={"database_url": "postgresql://user:password@localhost:5432/vaani"}
+    )
+
+    def fake_build_graph(
+        extractor: object = None,
+        checkpointer: object = None,
+    ) -> object:
+        captured["checkpointer"] = checkpointer
+        return expected_graph
+
+    monkeypatch.setattr(graph_module, "get_settings", lambda: settings)
+    monkeypatch.setattr(graph_module, "ConnectionPool", BrokenPool)
+    monkeypatch.setattr(graph_module, "build_graph", fake_build_graph)
+
+    result = graph_module.get_agent()
+
+    assert result is expected_graph
+    assert isinstance(captured["checkpointer"], MemorySaver)
+    assert closed
+
+
+def test_same_session_preserves_language_and_merges_request() -> None:
+    checkpointer = MemorySaver()
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        if "ప్లంబర్" in text:
+            return ServiceRequest(
+                service="plumber",
+                problem="Plumbing service required",
+            )
+
+        return ServiceRequest(
+            city="Guntur",
+            problem="Guntur",
+        )
+
+    graph = build_graph(
+        extractor=fake_extractor,
+        checkpointer=checkpointer,
+    )
+
+    config = {"configurable": {"thread_id": "same-session"}}
+
+    first_result = graph.invoke(
+        {"message": "నాకు ప్లంబర్ కావాలి"},
+        config=config,
+    )
+
+    assert first_result["language"] == "te"
+    assert first_result["request"].service == "plumber"
+
+    second_result = graph.invoke(
+        {"message": "Guntur"},
+        config=config,
+    )
+
+    assert second_result["language"] == "te"
+    assert second_result["request"].service == "plumber"
+    assert second_result["request"].city == "Guntur"
+
+
+def test_different_session_does_not_reuse_previous_request() -> None:
+    checkpointer = MemorySaver()
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        if "plumber" in text.lower():
+            return ServiceRequest(
+                service="plumber",
+                problem="Plumbing service required",
+            )
+
+        return ServiceRequest(
+            city="Guntur",
+            problem="Guntur",
+        )
+
+    graph = build_graph(
+        extractor=fake_extractor,
+        checkpointer=checkpointer,
+    )
+
+    first_config = {"configurable": {"thread_id": "first-session"}}
+    second_config = {"configurable": {"thread_id": "second-session"}}
+
+    graph.invoke(
+        {"message": "I need a plumber"},
+        config=first_config,
+    )
+
+    second_result = graph.invoke(
+        {"message": "Guntur"},
+        config=second_config,
+    )
+
+    assert second_result["request"].service == "unknown"
+    assert second_result["request"].city == "Guntur"
+
+
+def test_new_service_does_not_inherit_previous_emergency_urgency() -> None:
+    checkpointer = MemorySaver()
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        if "gas leak" in text.lower():
+            return ServiceRequest(
+                service="plumber",
+                problem="Gas leak",
+                urgency="emergency",
+                city="Guntur",
+            )
+
+        return ServiceRequest(
+            service="painter",
+            problem="Painting required",
+            urgency="flexible",
+            city="Guntur",
+        )
+
+    graph = build_graph(
+        extractor=fake_extractor,
+        checkpointer=checkpointer,
+    )
+
+    config = {"configurable": {"thread_id": "urgency-follow-up-session"}}
+
+    first_result = graph.invoke(
+        {"message": "gas leak in Guntur"},
+        config=config,
+    )
+
+    assert first_result["request"].service == "plumber"
+    assert first_result["request"].urgency == "emergency"
+
+    second_result = graph.invoke(
+        {"message": "also need a painter next week"},
+        config=config,
+    )
+
+    assert second_result["request"].service == "painter"
+    assert second_result["request"].urgency == "flexible"
+    assert second_result["request"].city == "Guntur"
