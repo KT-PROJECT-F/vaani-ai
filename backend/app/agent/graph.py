@@ -9,6 +9,7 @@ from functools import lru_cache
 from typing import Any, Literal, cast
 from uuid import UUID
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
@@ -26,6 +27,7 @@ from app.agent.schemas import ServiceRequest
 from app.agent.state import AgentState
 from app.core.config import get_settings
 from app.llm.router import make_structured_extractor
+from app.llm.tracing import tracing_context
 
 logger = logging.getLogger(__name__)
 
@@ -187,17 +189,25 @@ def run_agent(
     message: str,
     session_id: UUID | None = None,
 ) -> AgentState:
-    """Run a message with session persistence only when a session ID exists."""
-    if session_id is None:
-        return cast(
-            AgentState,
-            get_stateless_agent().invoke({"message": message}),
-        )
+    """Run a message with optional session persistence and tracing."""
+    config: RunnableConfig = {}
 
-    return cast(
-        AgentState,
-        get_agent().invoke(
-            {"message": message},
-            config={"configurable": {"thread_id": str(session_id)}},
-        ),
-    )
+    if session_id is not None:
+        config["configurable"] = {"thread_id": str(session_id)}
+
+    with tracing_context(session_id) as callbacks:
+        if callbacks:
+            config["callbacks"] = callbacks
+
+        if session_id is None:
+            result = get_stateless_agent().invoke(
+                {"message": message},
+                config=config or None,
+            )
+        else:
+            result = get_agent().invoke(
+                {"message": message},
+                config=config,
+            )
+
+    return cast(AgentState, result)
