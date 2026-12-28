@@ -126,13 +126,13 @@ def test_gas_emergency_call_is_from_outside(language: str) -> None:
 
     assert "1906" in final_step
 
-    outside_terms = {
-        "en": ["outside"],
-        "te": ["బయట"],
-        "hi": ["बाहर"],
+    outside_call_phrases = {
+        "en": "Call 1906 (LPG emergency) from outside",
+        "te": "బయటకు వెళ్లిన తర్వాత 1906 (LPG అత్యవసర సేవ)కు కాల్ చేయండి",
+        "hi": "बाहर पहुंचकर 1906 (LPG आपातकालीन सेवा) पर कॉल करें",
     }
 
-    assert any(term in final_step for term in outside_terms[language])
+    assert outside_call_phrases[language] in final_step
 
 
 @pytest.mark.parametrize(
