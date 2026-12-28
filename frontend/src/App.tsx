@@ -182,7 +182,6 @@ export default function App() {
             Speak a service request in Telugu, English, Hindi or a mix.
           </p>
         </div>
-
         {hasContent && (
           <Button
             type="button"
@@ -206,7 +205,6 @@ export default function App() {
               Your conversation will appear here.
             </p>
             <p className="text-sm text-slate-500">Try an example</p>
-
             {EXAMPLES.map(({ language, text: example }) => (
               <Button
                 key={example}
