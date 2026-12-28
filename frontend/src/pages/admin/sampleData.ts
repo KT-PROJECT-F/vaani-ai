@@ -2,7 +2,7 @@ export interface AdminStats {
   totalRequests: number;
   bookings: number;
   emergencies: number;
-  averageReplyTime: number;
+  averageReplyTimeSeconds: number;
 }
 
 export interface CityRequest {
@@ -38,7 +38,7 @@ export const sampleData: AdminDashboardData = {
     totalRequests: 1250,
     bookings: 840,
     emergencies: 96,
-    averageReplyTime: 2.4,
+    averageReplyTimeSeconds: 2.4,
   },
 
   requestsByCity: [

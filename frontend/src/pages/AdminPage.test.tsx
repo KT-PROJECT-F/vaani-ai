@@ -16,7 +16,7 @@ describe("AdminPage", () => {
     expect(screen.getByText("96")).toBeInTheDocument();
 
     expect(screen.getByText("Average Reply Time")).toBeInTheDocument();
-    expect(screen.getByText("2.4")).toBeInTheDocument();
+    expect(screen.getByText("2.4 sec")).toBeInTheDocument();
   });
 
   it("displays all chart headings", () => {
@@ -32,6 +32,10 @@ describe("AdminPage", () => {
 
     expect(
       screen.getByRole("heading", { name: "Requests by Hour" }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("heading", { name: "Requests by Service" }),
     ).toBeInTheDocument();
   });
 

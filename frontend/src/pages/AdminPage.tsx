@@ -46,7 +46,7 @@ function AdminPage() {
     },
     {
       title: "Average Reply Time",
-      value: stats.averageReplyTime,
+      value: `${stats.averageReplyTimeSeconds} sec`,
       description: "Sample metric",
     },
   ];
