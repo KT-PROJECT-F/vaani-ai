@@ -38,11 +38,43 @@ export async function sendChat(
   }
 }
 
-export async function sendVoice(audio: Blob): Promise<VoiceResponse> {
-  const form = new FormData();
-  form.append("file", audio, "request.webm");
-  const { data } = await api.post<VoiceResponse>("/voice", form);
-  return data;
+export async function sendVoice(
+  audio: Blob,
+  sessionId?: string | null,
+): Promise<VoiceResponse> {
+  const createForm = (includeSession: boolean) => {
+    const form = new FormData();
+    form.append("file", audio, "request.webm");
+
+    if (includeSession && sessionId) {
+      form.append("session_id", sessionId);
+    }
+
+    return form;
+  };
+
+  try {
+    const { data } = await api.post<VoiceResponse>(
+      "/voice",
+      createForm(true),
+    );
+    return data;
+  } catch (error) {
+    if (
+      sessionId &&
+      axios.isAxiosError(error) &&
+      error.response?.status === 404
+    ) {
+      // Retry once without the unknown session ID.
+      const { data } = await api.post<VoiceResponse>(
+        "/voice",
+        createForm(false),
+      );
+      return data;
+    }
+
+    throw error;
+  }
 }
 
 export async function getProviders(
