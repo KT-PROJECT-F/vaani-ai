@@ -6,6 +6,8 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter
+from psycopg import Error as PostgresError
+from psycopg_pool import PoolTimeout
 from starlette.concurrency import run_in_threadpool
 
 from app.agent.graph import run_agent
@@ -13,8 +15,6 @@ from app.channels.telegram_session import get_or_create_telegram_session
 from app.core.config import get_settings
 from app.llm.vision import diagnose_photo
 from app.voice.stt import STTUnavailableError, transcribe
-from psycopg import Error as PostgresError
-from psycopg_pool import PoolTimeout
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +37,14 @@ SESSION_RESET_FAILED_MESSAGE = (
     "Please try /new again later."
 )
 
+
 class FileTooLargeError(RuntimeError):
     """Telegram file exceeds the configured size limit."""
 
 
 class AudioTooLargeError(FileTooLargeError):
     """Telegram voice note exceeds the configured audio size limit."""
+
 
 async def _run_agent(
     text: str,
@@ -61,8 +63,7 @@ async def _run_agent(
                 raise
 
             logger.warning(
-                "Telegram conversation storage failed (%s); "
-                "retrying without a session",
+                "Telegram conversation storage failed (%s); retrying without a session",
                 type(exc).__name__,
             )
 
@@ -81,6 +82,7 @@ async def _run_agent(
             type(exc).__name__,
         )
         return None
+
 
 async def _send_message(
     token: str,
@@ -469,12 +471,9 @@ async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
 
     if force_new:
         token = get_settings().telegram_bot_token
-        reply = (
-            SESSION_RESET_FAILED_MESSAGE
-            if session_id is None
-            else WELCOME_MESSAGE
-        )
-        await _send_message(token, chat_id, reply)
+        reset_reply = SESSION_RESET_FAILED_MESSAGE if session_id is None else WELCOME_MESSAGE
+
+        await _send_message(token, chat_id, reset_reply)
         return {"ok": True}
 
     if isinstance(photos, list) and photos:

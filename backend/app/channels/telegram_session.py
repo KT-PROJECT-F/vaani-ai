@@ -5,9 +5,12 @@ from datetime import UTC, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import Insert as PostgresInsert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import Insert as SQLiteInsert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
+
 from app.db.models import ChatSession, User, utcnow
 from app.db.session import get_session_factory
 
@@ -31,10 +34,10 @@ def get_or_create_telegram_session(
     """
     try:
         with get_session_factory()() as db:
-            now = utcnow()
             telegram_id = str(chat_id)
 
             dialect = db.get_bind().dialect.name
+            insert_user: PostgresInsert | SQLiteInsert
 
             if dialect == "postgresql":
                 insert_user = pg_insert(User)
@@ -51,11 +54,7 @@ def get_or_create_telegram_session(
                 )
             )
 
-            user = db.scalar(
-                select(User)
-                .where(User.telegram_id == telegram_id)
-                .with_for_update()
-            )
+            user = db.scalar(select(User).where(User.telegram_id == telegram_id).with_for_update())
 
             if user is None:
                 raise RuntimeError("Telegram user could not be resolved")
@@ -102,8 +101,7 @@ def get_or_create_telegram_session(
             return session_id
     except IntegrityError as exc:
         logger.error(
-            "Telegram session integrity error (%s); "
-            "continuing without a session",
+            "Telegram session integrity error (%s); continuing without a session",
             type(exc).__name__,
         )
         return None

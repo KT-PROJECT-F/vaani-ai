@@ -1,18 +1,20 @@
 """Tests for Telegram conversation session management."""
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from pathlib import Path
+from threading import Barrier
 
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
-from app.db.base import Base
+
 from app.channels import telegram_session
 from app.channels.telegram_session import get_or_create_telegram_session
+from app.db.base import Base
 from app.db.models import ChatSession, User, utcnow
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from threading import Barrier
+
 
 @pytest.fixture(autouse=True)
 def use_test_database(
@@ -134,6 +136,7 @@ def test_database_failure_returns_none(
     assert result is None
     assert "continuing without a session" in caplog.text
 
+
 def test_concurrent_requests_reuse_same_session(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -178,16 +181,12 @@ def test_concurrent_requests_reuse_same_session(
         assert first == second
 
         with session_factory() as db:
-            users = db.scalars(
-                select(User).where(User.telegram_id == "12345")
-            ).all()
+            users = db.scalars(select(User).where(User.telegram_id == "12345")).all()
 
             assert len(users) == 1
 
             sessions = db.scalars(
-                select(ChatSession).where(
-                    ChatSession.user_id == users[0].id
-                )
+                select(ChatSession).where(ChatSession.user_id == users[0].id)
             ).all()
 
             assert len(sessions) == 1

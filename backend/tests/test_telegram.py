@@ -1341,6 +1341,7 @@ def test_text_messages_reuse_session(
     assert isinstance(first_args[1], UUID)
     assert first_args[1] == second_args[1]
 
+
 def test_telegram_preserves_actual_conversation_memory(
     client: TestClient,
     text_update: dict,
@@ -1352,6 +1353,7 @@ def test_telegram_preserves_actual_conversation_memory(
     _, post = fake_http
 
     graph = build_graph(checkpointer=MemorySaver())
+
     @lru_cache
     def get_test_agent():
         return graph
@@ -1382,9 +1384,7 @@ def test_telegram_preserves_actual_conversation_memory(
     first_state = graph.get_state(config).values
 
     assert first_state["request"].service == "plumber"
-    assert first_state["reply"] == clarify_question(
-        "location", "en"
-    )
+    assert first_state["reply"] == clarify_question("location", "en")
 
     text_update["update_id"] = 1002
     text_update["message"]["message_id"] = 2
@@ -1399,9 +1399,7 @@ def test_telegram_preserves_actual_conversation_memory(
 
     assert second_state["request"].service == "plumber"
     assert second_state["request"].city == "Hyderabad"
-    assert second_state["reply"] == clarify_question(
-        "time_window", "en"
-    )
+    assert second_state["reply"] == clarify_question("time_window", "en")
 
     assert post.await_count == 2
 
@@ -1418,6 +1416,7 @@ def test_telegram_preserves_actual_conversation_memory(
 
         assert len(sessions) == 1
         assert sessions[0].id == session_id
+
 
 def test_different_telegram_chats_are_isolated(
     client: TestClient,
@@ -1485,6 +1484,7 @@ def test_reset_command_creates_new_session(
     assert isinstance(second_session, UUID)
     assert first_session != second_session
 
+
 @pytest.mark.parametrize("command", ["/start", "/new"])
 def test_reset_command_database_failure(
     command: str,
@@ -1526,6 +1526,7 @@ def test_reset_command_database_failure(
         },
     )
 
+
 def test_database_failure_still_sends_reply(
     client: TestClient,
     text_update: dict,
@@ -1563,6 +1564,7 @@ def test_database_failure_still_sends_reply(
     )
 
     assert "continuing without a session" in caplog.text
+
 
 def test_conversation_store_failure_still_sends_reply(
     client: TestClient,
@@ -1608,6 +1610,7 @@ def test_conversation_store_failure_still_sends_reply(
     )
 
     assert "retrying without a session" in caplog.text
+
 
 @pytest.mark.parametrize("voice_first", [False, True])
 def test_text_and_voice_share_session(
