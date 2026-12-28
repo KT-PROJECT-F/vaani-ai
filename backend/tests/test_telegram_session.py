@@ -61,8 +61,21 @@ def test_different_chats_have_separate_sessions() -> None:
     assert first != second
 
 
-def test_force_new_creates_fresh_session() -> None:
+def test_force_new_creates_fresh_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = utcnow()
+
+    monkeypatch.setattr(
+        telegram_session,
+        "utcnow",
+        lambda: now,
+    )
+
     first = get_or_create_telegram_session(12345)
+
+    now += timedelta(seconds=1)
+
     second = get_or_create_telegram_session(
         12345,
         force_new=True,

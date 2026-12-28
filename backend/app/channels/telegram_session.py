@@ -9,7 +9,6 @@ from sqlalchemy.dialects.postgresql import Insert as PostgresInsert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import Insert as SQLiteInsert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.exc import IntegrityError
 
 from app.db.models import ChatSession, User, utcnow
 from app.db.session import get_session_factory
@@ -99,12 +98,6 @@ def get_or_create_telegram_session(
             db.commit()
 
             return session_id
-    except IntegrityError as exc:
-        logger.error(
-            "Telegram session integrity error (%s); continuing without a session",
-            type(exc).__name__,
-        )
-        return None
 
     except Exception as exc:
         logger.warning(
