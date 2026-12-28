@@ -1,9 +1,11 @@
 
 import type { ServiceRequest } from "../api/types";
+
 import {
   SUPPORTED_CITIES,
   SUPPORTED_SERVICES,
 } from "../constants/businessRules";
+
 import { Button } from "@/components/ui/button";
 
 interface QuickRepliesProps {
@@ -36,26 +38,19 @@ export function QuickReplies({
   onSelect,
   disabled = false,
 }: QuickRepliesProps) {
-  let options: { label: string; value: string }[] = [];
+  let options: string[] = [];
 
   if (isMissing(request.service)) {
-    options = SUPPORTED_SERVICES.map((service) => ({
-      label: SERVICE_LABELS[service] ?? service,
-      value: SERVICE_LABELS[service] ?? service,
-    }));
+    options = SUPPORTED_SERVICES.map(
+      (service) => SERVICE_LABELS[service] ?? service,
+    );
   } else if (isMissing(request.city)) {
-    options = SUPPORTED_CITIES.map((city) => ({
-      label: city,
-      value: city,
-    }));
+    options = [...SUPPORTED_CITIES];
   } else if (
     isMissing(request.time_window) &&
     request.urgency !== "emergency"
   ) {
-    options = TIME_OPTIONS.map((time) => ({
-      label: time,
-      value: time,
-    }));
+    options = TIME_OPTIONS;
   }
 
   if (options.length === 0) return null;
@@ -68,14 +63,14 @@ export function QuickReplies({
     >
       {options.map((option) => (
         <Button
-          key={option.value}
+          key={option}
           type="button"
           variant="outline"
           size="sm"
           disabled={disabled}
-          onClick={() => onSelect(option.value)}
+          onClick={() => onSelect(option)}
         >
-          {option.label}
+          {option}
         </Button>
       ))}
     </div>
