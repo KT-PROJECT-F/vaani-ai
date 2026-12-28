@@ -3,6 +3,7 @@ import pytest
 from app.agent.nodes.clarify import clarify_question
 from app.agent.nodes.respond import SAFETY_HEADERS, TEMPLATES, respond_node
 from app.agent.schemas import ServiceRequest
+from app.agent.state import ProviderResult
 
 
 @pytest.mark.parametrize(
@@ -224,3 +225,141 @@ def test_confirmation_reply_formats_service_name() -> None:
 
     assert "water tanker" in result["reply"]
     assert "water_tanker" not in result["reply"]
+
+
+@pytest.fixture
+def sample_providers() -> list[ProviderResult]:
+    return [
+        {
+            "name": "Ravi Plumbing",
+            "area": "Kukatpally",
+            "rating": 4.8,
+            "price_min": 300,
+            "price_max": 800,
+        },
+        {
+            "name": "Sri Sai Services",
+            "area": "Miyapur",
+            "rating": 4.5,
+            "price_min": 400,
+            "price_max": 900,
+        },
+    ]
+
+
+@pytest.mark.parametrize("language", ["en", "te", "hi"])
+def test_provider_results_are_localized(
+    language: str,
+    sample_providers: list[ProviderResult],
+) -> None:
+    result = respond_node(
+        {
+            "language": language,
+            "request": ServiceRequest(
+                service="plumber",
+                city="Hyderabad",
+                urgency="today",
+                time_window="evening",
+            ),
+            "providers": sample_providers,
+            "provider_search_status": "found",
+        }
+    )
+
+    reply = result["reply"]
+
+    assert TEMPLATES[language]["providers"] in reply
+    assert "Ravi Plumbing" in reply
+    assert "Sri Sai Services" in reply
+    assert "Kukatpally" in reply
+    assert "4.8/5" in reply
+    assert "₹300–₹800" in reply
+
+
+def test_mixed_language_uses_english_provider_format(
+    sample_providers: list[ProviderResult],
+) -> None:
+    result = respond_node(
+        {
+            "language": "mixed",
+            "request": ServiceRequest(
+                service="plumber",
+                city="Hyderabad",
+                urgency="today",
+                time_window="evening",
+            ),
+            "providers": sample_providers,
+            "provider_search_status": "found",
+        }
+    )
+
+    assert TEMPLATES["en"]["providers"] in result["reply"]
+    assert "Ravi Plumbing" in result["reply"]
+
+
+@pytest.mark.parametrize("language", ["en", "te", "hi"])
+def test_no_matching_providers_returns_localized_message(language: str) -> None:
+    result = respond_node(
+        {
+            "language": language,
+            "request": ServiceRequest(
+                service="plumber",
+                city="Hyderabad",
+                urgency="today",
+                time_window="evening",
+            ),
+            "providers": [],
+            "provider_search_status": "not_found",
+        }
+    )
+
+    assert TEMPLATES[language]["no_providers"] in result["reply"]
+
+
+def test_provider_response_shows_at_most_three_providers() -> None:
+    providers: list[ProviderResult] = [
+        {
+            "name": f"Provider {index}",
+            "area": "Hyderabad",
+            "rating": 4.5,
+            "price_min": 300,
+            "price_max": 800,
+        }
+        for index in range(1, 5)
+    ]
+
+    result = respond_node(
+        {
+            "language": "en",
+            "request": ServiceRequest(
+                service="plumber",
+                city="Hyderabad",
+                urgency="today",
+                time_window="evening",
+            ),
+            "providers": providers,
+            "provider_search_status": "found",
+        }
+    )
+
+    assert "Provider 1" in result["reply"]
+    assert "Provider 2" in result["reply"]
+    assert "Provider 3" in result["reply"]
+    assert "Provider 4" not in result["reply"]
+
+
+def test_provider_search_error_keeps_normal_confirmation() -> None:
+    result = respond_node(
+        {
+            "language": "en",
+            "request": ServiceRequest(
+                service="plumber",
+                city="Hyderabad",
+                urgency="today",
+                time_window="evening",
+            ),
+            "provider_search_status": "error",
+        }
+    )
+
+    assert result["reply"] == ("Got it. Looking for a plumber in Hyderabad (today).")
