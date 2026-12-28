@@ -123,6 +123,59 @@ def test_node_falls_back_to_rules(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize(
+    ("previous_language", "message"),
+    [
+        ("te", "Plumber"),
+        ("te", "AC Repair"),
+        ("te", "Hyderabad"),
+        ("te", "Morning"),
+        ("hi", "Plumber"),
+        ("hi", "Hyderabad"),
+        ("hi", "Evening"),
+    ],
+)
+def test_node_preserves_language_for_known_short_answers(
+    previous_language: str,
+    message: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = Mock(side_effect=AssertionError("LLM should not be called"))
+    monkeypatch.setattr(language_module, "llm_detect_language", llm)
+
+    result = detect_language_node({"message": message, "language": previous_language})
+
+    assert result["language"] == previous_language
+    llm.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ({"message": "Plumber"}, "en"),
+        (
+            {
+                "message": "I need a plumber in Hyderabad tomorrow",
+                "language": "te",
+            },
+            "en",
+        ),
+    ],
+)
+def test_node_detects_unpreserved_short_answers_and_sentences(
+    state: dict[str, str],
+    expected: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = Mock(return_value=expected)
+    monkeypatch.setattr(language_module, "llm_detect_language", llm)
+
+    result = detect_language_node(state)
+
+    assert result["language"] == expected
+    llm.assert_called_once_with(state["message"])
+
+
+@pytest.mark.parametrize(
     ("text", "expected"),
     [
         ("మా ఇంట్లో కరెంట్ పోయింది", "te"),

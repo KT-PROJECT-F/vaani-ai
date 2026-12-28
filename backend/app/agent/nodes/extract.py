@@ -216,6 +216,14 @@ TIME_WORDS = {
     "now": "now",
     "jaldi": "now",
     "ఈరోజే": "today",
+    # Telugu
+    "ఉదయం": "morning",
+    "మధ్యాహ్నం": "afternoon",
+    "సాయంత్రం": "evening",
+    # Hindi
+    "सुबह": "morning",
+    "दोपहर": "afternoon",
+    "शाम": "evening",
 }
 
 
