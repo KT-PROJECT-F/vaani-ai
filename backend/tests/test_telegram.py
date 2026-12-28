@@ -1,17 +1,25 @@
 """Tests for the Telegram text message webhook."""
 
 import logging
+from functools import lru_cache
 from unittest.mock import ANY, AsyncMock, Mock
 from uuid import UUID
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import MemorySaver
+from psycopg import OperationalError
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+import app.agent.graph as graph_module
+from app.agent.graph import build_graph
+from app.agent.nodes.clarify import clarify_question
 from app.agent.schemas import PhotoDiagnosis
 from app.channels import telegram, telegram_session
 from app.core.config import get_settings
+from app.db.models import ChatSession
 from app.voice.stt import STTUnavailableError, Transcript
 
 WEBHOOK_URL = "/telegram/webhook"
@@ -1333,6 +1341,83 @@ def test_text_messages_reuse_session(
     assert isinstance(first_args[1], UUID)
     assert first_args[1] == second_args[1]
 
+def test_telegram_preserves_actual_conversation_memory(
+    client: TestClient,
+    text_update: dict,
+    bot_settings: None,
+    fake_http: tuple[Mock, AsyncMock],
+    db_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, post = fake_http
+
+    graph = build_graph(checkpointer=MemorySaver())
+    @lru_cache
+    def get_test_agent():
+        return graph
+
+    monkeypatch.setattr(
+        graph_module,
+        "get_agent",
+        get_test_agent,
+    )
+
+    text_update["message"]["text"] = "I need a plumber"
+
+    first = client.post(WEBHOOK_URL, json=text_update)
+
+    assert first.status_code == 200
+    assert first.json() == {"ok": True}
+
+    with db_session_factory() as db:
+        session = db.scalars(select(ChatSession)).one()
+        session_id = session.id
+
+    config = {
+        "configurable": {
+            "thread_id": str(session_id),
+        },
+    }
+
+    first_state = graph.get_state(config).values
+
+    assert first_state["request"].service == "plumber"
+    assert first_state["reply"] == clarify_question(
+        "location", "en"
+    )
+
+    text_update["update_id"] = 1002
+    text_update["message"]["message_id"] = 2
+    text_update["message"]["text"] = "Hyderabad"
+
+    second = client.post(WEBHOOK_URL, json=text_update)
+
+    assert second.status_code == 200
+    assert second.json() == {"ok": True}
+
+    second_state = graph.get_state(config).values
+
+    assert second_state["request"].service == "plumber"
+    assert second_state["request"].city == "Hyderabad"
+    assert second_state["reply"] == clarify_question(
+        "time_window", "en"
+    )
+
+    assert post.await_count == 2
+
+    post.assert_awaited_with(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+        json={
+            "chat_id": CHAT_ID,
+            "text": second_state["reply"],
+        },
+    )
+
+    with db_session_factory() as db:
+        sessions = db.scalars(select(ChatSession)).all()
+
+        assert len(sessions) == 1
+        assert sessions[0].id == session_id
 
 def test_different_telegram_chats_are_isolated(
     client: TestClient,
@@ -1400,6 +1485,46 @@ def test_reset_command_creates_new_session(
     assert isinstance(second_session, UUID)
     assert first_session != second_session
 
+@pytest.mark.parametrize("command", ["/start", "/new"])
+def test_reset_command_database_failure(
+    command: str,
+    client: TestClient,
+    text_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_http: tuple[Mock, AsyncMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, post = fake_http
+
+    def failing_session_factory():
+        raise RuntimeError("Database unavailable")
+
+    monkeypatch.setattr(
+        "app.channels.telegram_session.get_session_factory",
+        failing_session_factory,
+    )
+
+    text_update["message"]["text"] = command
+
+    response = client.post(WEBHOOK_URL, json=text_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    fake_agent.assert_not_called()
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": (
+                "Could not start a new conversation because "
+                "conversation storage is temporarily unavailable. "
+                "Please try /new again later."
+            ),
+        },
+    )
 
 def test_database_failure_still_sends_reply(
     client: TestClient,
@@ -1439,6 +1564,50 @@ def test_database_failure_still_sends_reply(
 
     assert "continuing without a session" in caplog.text
 
+def test_conversation_store_failure_still_sends_reply(
+    client: TestClient,
+    text_update: dict,
+    fake_agent: Mock,
+    bot_settings: None,
+    fake_http: tuple[Mock, AsyncMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, post = fake_http
+
+    def run_agent_with_failure(
+        message: str,
+        session_id: UUID | None = None,
+    ) -> dict[str, str]:
+        if session_id is not None:
+            raise OperationalError("Conversation store unavailable")
+
+        return {"reply": REPLY}
+
+    fake_agent.side_effect = run_agent_with_failure
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(WEBHOOK_URL, json=text_update)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+    assert fake_agent.call_count == 2
+
+    first_args = fake_agent.call_args_list[0].args
+    assert first_args[0] == MESSAGE
+    assert isinstance(first_args[1], UUID)
+
+    fake_agent.assert_called_with(MESSAGE, None)
+
+    post.assert_awaited_once_with(
+        SEND_MESSAGE_URL,
+        json={
+            "chat_id": CHAT_ID,
+            "text": REPLY,
+        },
+    )
+
+    assert "retrying without a session" in caplog.text
 
 @pytest.mark.parametrize("voice_first", [False, True])
 def test_text_and_voice_share_session(

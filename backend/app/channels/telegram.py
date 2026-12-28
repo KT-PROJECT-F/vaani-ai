@@ -13,6 +13,8 @@ from app.channels.telegram_session import get_or_create_telegram_session
 from app.core.config import get_settings
 from app.llm.vision import diagnose_photo
 from app.voice.stt import STTUnavailableError, transcribe
+from psycopg import Error as PostgresError
+from psycopg_pool import PoolTimeout
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +26,16 @@ router = APIRouter(prefix="/telegram", tags=["telegram"])
 
 TELEGRAM_TIMEOUT_SECONDS = 10.0
 TELEGRAM_MAX_MESSAGE_LENGTH = 4096
-WELCOME_MESSAGE = "Welcome to Vaani AI! How can I help you today? Tell me what service you need."
-
+WELCOME_MESSAGE = (
+    "Welcome to Vaani AI! How can I help you today? "
+    "Tell me what service you need.\n\n"
+    "Use /new to start a fresh conversation."
+)
+SESSION_RESET_FAILED_MESSAGE = (
+    "Could not start a new conversation because "
+    "conversation storage is temporarily unavailable. "
+    "Please try /new again later."
+)
 
 class FileTooLargeError(RuntimeError):
     """Telegram file exceeds the configured size limit."""
@@ -34,27 +44,43 @@ class FileTooLargeError(RuntimeError):
 class AudioTooLargeError(FileTooLargeError):
     """Telegram voice note exceeds the configured audio size limit."""
 
-
 async def _run_agent(
     text: str,
     session_id: UUID | None = None,
 ) -> str | None:
-    """Run the agent and return its reply, or None on failure."""
+    """Run the agent, falling back to stateless execution on storage failure."""
     try:
-        state = await run_in_threadpool(
-            run_agent,
-            text,
-            session_id,
-        )
+        try:
+            state = await run_in_threadpool(
+                run_agent,
+                text,
+                session_id,
+            )
+        except (PostgresError, PoolTimeout) as exc:
+            if session_id is None:
+                raise
+
+            logger.warning(
+                "Telegram conversation storage failed (%s); "
+                "retrying without a session",
+                type(exc).__name__,
+            )
+
+            state = await run_in_threadpool(
+                run_agent,
+                text,
+                None,
+            )
+
         reply: str = state["reply"]
         return reply
+
     except Exception as exc:
         logger.error(
             "Telegram agent execution failed (%s)",
             type(exc).__name__,
         )
         return None
-
 
 async def _send_message(
     token: str,
@@ -443,7 +469,12 @@ async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
 
     if force_new:
         token = get_settings().telegram_bot_token
-        await _send_message(token, chat_id, WELCOME_MESSAGE)
+        reply = (
+            SESSION_RESET_FAILED_MESSAGE
+            if session_id is None
+            else WELCOME_MESSAGE
+        )
+        await _send_message(token, chat_id, reply)
         return {"ok": True}
 
     if isinstance(photos, list) and photos:

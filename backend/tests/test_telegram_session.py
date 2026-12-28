@@ -4,13 +4,15 @@ import logging
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
-
+from app.db.base import Base
 from app.channels import telegram_session
 from app.channels.telegram_session import get_or_create_telegram_session
 from app.db.models import ChatSession, User, utcnow
-
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
 
 @pytest.fixture(autouse=True)
 def use_test_database(
@@ -131,3 +133,65 @@ def test_database_failure_returns_none(
 
     assert result is None
     assert "continuing without a session" in caplog.text
+
+def test_concurrent_requests_reuse_same_session(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'telegram_concurrency.db'}",
+        connect_args={
+            "check_same_thread": False,
+            "timeout": 10,
+        },
+    )
+
+    session_factory = sessionmaker(
+        bind=engine,
+        expire_on_commit=False,
+    )
+
+    try:
+        Base.metadata.create_all(bind=engine)
+
+        monkeypatch.setattr(
+            telegram_session,
+            "get_session_factory",
+            lambda: session_factory,
+        )
+
+        barrier = Barrier(2)
+
+        def create_session():
+            barrier.wait(timeout=5)
+            return get_or_create_telegram_session(12345)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first_future = executor.submit(create_session)
+            second_future = executor.submit(create_session)
+
+            first = first_future.result(timeout=15)
+            second = second_future.result(timeout=15)
+
+        assert first is not None
+        assert second is not None
+        assert first == second
+
+        with session_factory() as db:
+            users = db.scalars(
+                select(User).where(User.telegram_id == "12345")
+            ).all()
+
+            assert len(users) == 1
+
+            sessions = db.scalars(
+                select(ChatSession).where(
+                    ChatSession.user_id == users[0].id
+                )
+            ).all()
+
+            assert len(sessions) == 1
+            assert sessions[0].id == first
+
+    finally:
+        engine.dispose()

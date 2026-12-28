@@ -5,7 +5,9 @@ from datetime import UTC, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
-
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from app.db.models import ChatSession, User, utcnow
 from app.db.session import get_session_factory
 
@@ -32,12 +34,33 @@ def get_or_create_telegram_session(
             now = utcnow()
             telegram_id = str(chat_id)
 
-            user = db.scalar(select(User).where(User.telegram_id == telegram_id))
+            dialect = db.get_bind().dialect.name
+
+            if dialect == "postgresql":
+                insert_user = pg_insert(User)
+            elif dialect == "sqlite":
+                insert_user = sqlite_insert(User)
+            else:
+                raise RuntimeError("Unsupported Telegram session database")
+
+            db.execute(
+                insert_user.values(
+                    telegram_id=telegram_id,
+                ).on_conflict_do_nothing(
+                    index_elements=[User.telegram_id],
+                )
+            )
+
+            user = db.scalar(
+                select(User)
+                .where(User.telegram_id == telegram_id)
+                .with_for_update()
+            )
 
             if user is None:
-                user = User(telegram_id=telegram_id)
-                db.add(user)
-                db.flush()
+                raise RuntimeError("Telegram user could not be resolved")
+
+            now = utcnow()
 
             chat_session = None
 
@@ -77,6 +100,13 @@ def get_or_create_telegram_session(
             db.commit()
 
             return session_id
+    except IntegrityError as exc:
+        logger.error(
+            "Telegram session integrity error (%s); "
+            "continuing without a session",
+            type(exc).__name__,
+        )
+        return None
 
     except Exception as exc:
         logger.warning(
