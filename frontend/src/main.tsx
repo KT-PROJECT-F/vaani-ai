@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import axios from "axios";
 import App from "./App";
+import ErrorBoundary from "./components/ErrorBoundary";
 import AdminPage from "./pages/AdminPage";
 import ProvidersPage from "./pages/ProvidersPage";
 import NotFound from "./pages/NotFound";
@@ -49,12 +50,14 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <Routes>
+        <ErrorBoundary>
+          <Routes>
           <Route path="/" element={<App />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/providers" element={<ProvidersPage />} />
           <Route path="*" element={<NotFound />} />
-        </Routes>
+          </Routes>
+        </ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
