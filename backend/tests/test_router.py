@@ -326,6 +326,25 @@ def test_preserves_groq_daily_limit_when_gemini_also_fails(
     assert exc_info.value.exceptions == (groq_error, gemini_error)
 
 
+def test_get_chat_models_returns_empty_when_all_providers_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No cloud or local models are created when all providers are disabled."""
+    settings = SimpleNamespace(
+        groq_api_key="",
+        google_api_key="",
+        enable_local_fallbacks=False,
+    )
+
+    monkeypatch.setattr(
+        "app.llm.router.get_settings",
+        lambda: settings,
+    )
+
+    assert get_chat_models("fast") == []
+    assert get_chat_models("smart") == []
+
+
 @pytest.mark.parametrize(
     ("groq_enabled", "gemini_enabled", "ollama_enabled", "expected_order"),
     [
