@@ -16,17 +16,21 @@ logger = logging.getLogger(__name__)
 _langfuse_client: object | None = None
 _callback_handler: BaseCallbackHandler | None = None
 _client_identity: tuple[str, str, str] | None = None
-_warning_logged = False
+_warning_logged: set[str] = set()
+_warning_lock = Lock()
 _initialization_lock = Lock()
 
 
-def _warn_once() -> None:
-    """Log a generic warning without exposing credentials."""
-    global _warning_logged
-
-    if not _warning_logged:
-        logger.warning("Langfuse initialization failed; continuing without tracing.")
-        _warning_logged = True
+def _warn_once(operation: str, error: Exception) -> None:
+    """Log a tracing failure once per operation without exposing credentials."""
+    with _warning_lock:
+        if operation not in _warning_logged:
+            logger.warning(
+                "Langfuse %s failed (%s); continuing without tracing.",
+                operation,
+                type(error).__name__,
+            )
+            _warning_logged.add(operation)
 
 
 def get_callbacks() -> list[BaseCallbackHandler]:
@@ -38,8 +42,8 @@ def get_callbacks() -> list[BaseCallbackHandler]:
         public_key = settings.langfuse_public_key
         secret_key = settings.langfuse_secret_key
         host = settings.langfuse_host
-    except Exception:  # noqa: BLE001 - tracing must not break the agent
-        _warn_once()
+    except Exception as error:  # noqa: BLE001 - tracing must not break the agent
+        _warn_once("configuration", error)
         return []
 
     if not public_key or not secret_key:
@@ -70,11 +74,11 @@ def get_callbacks() -> list[BaseCallbackHandler]:
 
             return [_callback_handler]
 
-        except Exception:  # noqa: BLE001 - tracing must not break the agent
+        except Exception as error:  # noqa: BLE001 - tracing must not break the agent
             _langfuse_client = None
             _callback_handler = None
             _client_identity = None
-            _warn_once()
+            _warn_once("initialization", error)
             return []
 
 
@@ -97,15 +101,15 @@ def tracing_context(
             trace_name="vaani-chat",
             metadata={"feature": "chat"},
         )
-    except Exception:  # noqa: BLE001 - tracing must not break the agent
-        _warn_once()
+    except Exception as error:  # noqa: BLE001 - tracing must not break the agent
+        _warn_once("context creation", error)
         yield callbacks
         return
 
     try:
         context.__enter__()
-    except Exception:  # noqa: BLE001 - tracing must not break the agent
-        _warn_once()
+    except Exception as error:  # noqa: BLE001 - tracing must not break the agent
+        _warn_once("context entry", error)
         yield callbacks
         return
 
@@ -115,11 +119,11 @@ def tracing_context(
         exc_info = sys.exc_info()
         try:
             context.__exit__(*exc_info)
-        except Exception:  # noqa: BLE001 - preserve the agent exception
-            _warn_once()
+        except Exception as error:  # noqa: BLE001 - preserve the agent exception
+            _warn_once("context exit", error)
         raise
     else:
         try:
             context.__exit__(None, None, None)
-        except Exception:  # noqa: BLE001 - tracing must not break the agent
-            _warn_once()
+        except Exception as error:  # noqa: BLE001 - tracing must not break the agent
+            _warn_once("context exit", error)

@@ -16,7 +16,7 @@ def reset_tracing_state() -> None:
     tracing._langfuse_client = None
     tracing._callback_handler = None
     tracing._client_identity = None
-    tracing._warning_logged = False
+    tracing._warning_logged = set()
 
 
 def test_missing_keys_returns_empty_without_importing_langfuse(
@@ -262,3 +262,87 @@ def test_context_exit_failure_preserves_agent_exception(
 
     with pytest.raises(ValueError, match="agent failed"), tracing.tracing_context():
         raise ValueError("agent failed")
+
+
+def test_initialization_warning_logs_exception_type_without_message(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import langfuse
+
+    monkeypatch.setattr(
+        tracing,
+        "get_settings",
+        lambda: SimpleNamespace(
+            langfuse_public_key="public-test-key",
+            langfuse_secret_key="secret-test-key",
+            langfuse_host="https://test.langfuse.com",
+        ),
+    )
+    monkeypatch.setattr(
+        langfuse,
+        "Langfuse",
+        Mock(side_effect=RuntimeError("secret connection details")),
+    )
+
+    with caplog.at_level("WARNING", logger="app.llm.tracing"):
+        tracing.get_callbacks()
+        tracing.get_callbacks()
+
+    warnings = [record for record in caplog.records if record.name == "app.llm.tracing"]
+
+    assert len(warnings) == 1
+    assert "initialization failed (RuntimeError)" in warnings[0].message
+    assert "secret connection details" not in caplog.text
+    assert "secret-test-key" not in caplog.text
+    assert "public-test-key" not in caplog.text
+
+
+def test_context_entry_warning_logs_once(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    handler = BaseCallbackHandler()
+    monkeypatch.setattr(tracing, "get_callbacks", lambda: [handler])
+
+    class BrokenContext:
+        def __enter__(self) -> None:
+            raise RuntimeError("private context details")
+
+        def __exit__(self, *args: object) -> None:
+            raise AssertionError("exit must not be called")
+
+    import langfuse
+
+    monkeypatch.setattr(
+        langfuse,
+        "propagate_attributes",
+        lambda **kwargs: BrokenContext(),
+    )
+
+    with caplog.at_level("WARNING", logger="app.llm.tracing"):
+        for _ in range(2):
+            with tracing.tracing_context() as callbacks:
+                assert callbacks == [handler]
+
+    warnings = [record for record in caplog.records if record.name == "app.llm.tracing"]
+
+    assert len(warnings) == 1
+    assert "context entry failed (RuntimeError)" in warnings[0].message
+    assert "private context details" not in caplog.text
+
+
+def test_empty_credentials_disable_langfuse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "")
+
+    tracing.get_settings.cache_clear()
+
+    try:
+        assert tracing.get_callbacks() == []
+        assert tracing._langfuse_client is None
+        assert tracing._callback_handler is None
+    finally:
+        tracing.get_settings.cache_clear()
