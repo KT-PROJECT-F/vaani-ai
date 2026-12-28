@@ -1,4 +1,5 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
+﻿import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -27,12 +28,26 @@ class ErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div role="alert">
-          <h1>Something went wrong</h1>
-          <button onClick={() => window.location.reload()}>
-            Reload
-          </button>
-          <a href="/">Go to home</a>
+        <div
+          role="alert"
+          className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 text-center"
+        >
+          <h1 className="text-2xl font-semibold">
+            Something went wrong
+          </h1>
+
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <Button
+              type="button"
+              onClick={() => window.location.reload()}
+            >
+              Reload
+            </Button>
+
+            <Button asChild variant="outline">
+              <a href="/">Go to home</a>
+            </Button>
+          </div>
         </div>
       );
     }

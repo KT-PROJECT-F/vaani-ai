@@ -1,5 +1,4 @@
-
-import { StrictMode } from "react";
+﻿import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import {
@@ -52,10 +51,10 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <ErrorBoundary>
           <Routes>
-          <Route path="/" element={<App />} />
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="/providers" element={<ProvidersPage />} />
-          <Route path="*" element={<NotFound />} />
+            <Route path="/" element={<App />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/providers" element={<ProvidersPage />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </ErrorBoundary>
       </BrowserRouter>

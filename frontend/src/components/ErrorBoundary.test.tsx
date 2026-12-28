@@ -1,4 +1,4 @@
-import {
+﻿import {
   describe,
   expect,
   it,
@@ -9,9 +9,16 @@ import {
 import { render, screen, fireEvent } from "@testing-library/react";
 import ErrorBoundary from "./ErrorBoundary";
 
+const originalLocationDescriptor = Object.getOwnPropertyDescriptor(
+  window,
+  "location",
+);
+
 const suppressWindowError = (event: Event) => {
   event.preventDefault();
 };
+
+const testError = new Error("Test error");
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -20,12 +27,21 @@ beforeEach(() => {
 
 afterEach(() => {
   window.removeEventListener("error", suppressWindowError);
+
+  if (originalLocationDescriptor) {
+    Object.defineProperty(
+      window,
+      "location",
+      originalLocationDescriptor,
+    );
+  }
+
   vi.restoreAllMocks();
 });
 
 describe("ErrorBoundary", () => {
   const ThrowingChild = () => {
-    throw new Error("Test error");
+    throw testError;
   };
 
   it("shows fallback when a child throws an error", () => {
@@ -38,6 +54,20 @@ describe("ErrorBoundary", () => {
     expect(screen.getByText("Something went wrong")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Go to home" })).toBeTruthy();
+  });
+
+  it("logs the application error", () => {
+    render(
+      <ErrorBoundary>
+        <ThrowingChild />
+      </ErrorBoundary>,
+    );
+
+    expect(console.error).toHaveBeenCalledWith(
+      "Application error:",
+      testError,
+      expect.any(Object),
+    );
   });
 
   it("renders normal children without showing fallback", () => {
