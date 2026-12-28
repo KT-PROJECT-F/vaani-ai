@@ -20,6 +20,46 @@ SUPPORTED_IMAGE_TYPES = {
 }
 
 
+def is_rate_limit_error(exc: BaseException) -> bool:
+    """Identify HTTP 429 and common provider rate-limit errors."""
+    pending = [exc]
+    seen: set[int] = set()
+
+    while pending:
+        current = pending.pop()
+
+        if id(current) in seen:
+            continue
+
+        seen.add(id(current))
+
+        status_code = getattr(current, "status_code", None)
+        response = getattr(current, "response", None)
+        response_status = getattr(response, "status_code", None)
+        message = str(current).casefold()
+
+        if (
+            status_code == 429
+            or response_status == 429
+            or "rate limit" in message
+            or "rate_limit" in message
+            or "too many requests" in message
+            or "resource_exhausted" in message
+        ):
+            return True
+
+        if isinstance(current, BaseExceptionGroup):
+            pending.extend(current.exceptions)
+
+        if current.__cause__ is not None:
+            pending.append(current.__cause__)
+
+        if current.__context__ is not None:
+            pending.append(current.__context__)
+
+    return False
+
+
 def diagnose_photo(
     image: bytes,
     mime_type: str,
@@ -28,12 +68,15 @@ def diagnose_photo(
 ) -> PhotoDiagnosis | None:
     """Diagnose a home-service problem from an image using Gemini.
 
+    Returns None when diagnosis is unavailable or fails for a non-rate-limit
+    reason. Re-raises the original exception when a provider rate limit is
+    detected. Callers must handle provider rate-limit exceptions explicitly.
+
     This is a synchronous, blocking network call. Its total duration may
     exceed the configured request timeout because the client may retry
     failed requests. Async callers should use asyncio.to_thread() or an
     asynchronous implementation to avoid blocking the event loop.
     """
-
     settings = get_settings()
 
     # Validate before constructing a model or making a network call.
@@ -100,6 +143,14 @@ def diagnose_photo(
         return result
 
     except Exception as exc:
+        if is_rate_limit_error(exc):
+            logger.warning(
+                "Photo diagnosis rate limit reached (%s): %s",
+                type(exc).__name__,
+                exc,
+            )
+            raise
+
         logger.warning(
             "Photo diagnosis failed (%s): %s",
             type(exc).__name__,

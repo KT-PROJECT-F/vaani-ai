@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,7 +14,10 @@ def test_health(client: TestClient) -> None:
 
 
 def test_chat(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_run_agent(message: str) -> AgentState:
+    def fake_run_agent(
+        message: str,
+        session_id: UUID | None = None,
+    ) -> AgentState:
         return {
             "message": message,
             "language": "en",

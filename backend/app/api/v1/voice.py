@@ -58,7 +58,11 @@ async def voice(
         raise HTTPException(status_code=422, detail="Could not hear anything. Try again.")
 
     agent_start = time.perf_counter()
-    state = await run_in_threadpool(run_agent, transcript.text)
+    state = await run_in_threadpool(
+        run_agent,
+        transcript.text,
+        chat_session.id,
+    )
     chat_session.language = state.get("language", "en")
     db.commit()
     out = to_chat_out(state, chat_session.id)

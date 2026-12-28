@@ -5,10 +5,16 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import Booking, ChatSession, Provider, ProviderSlot, User, utcnow
 from app.schemas.api import BookingIn
+
+BOOKING_ALLOWED_TRANSITIONS: dict[str, set[str]] = {
+    "pending": {"cancelled"},
+    "confirmed": {"cancelled"},
+}
 
 
 class BookingError(Exception):
@@ -134,11 +140,58 @@ def create_booking(db: Session, request: BookingIn) -> BookingResult:
             status="pending",
         )
         db.add(booking)
-        db.flush()
+        try:
+            db.flush()
+        except IntegrityError as exc:
+            # uq_bookings_active_slot_id: the slot already has an active booking.
+            raise BookingError(409, "Slot is already booked") from exc
 
         result = BookingResult(
             booking_id=booking.id,
             status=booking.status,
+            provider=provider,
+            slot=slot,
+        )
+
+    return result
+
+
+def cancel_booking(db: Session, booking_id: int) -> BookingResult:
+    allowed_from = [
+        status
+        for status, transitions in BOOKING_ALLOWED_TRANSITIONS.items()
+        if "cancelled" in transitions
+    ]
+
+    with db.begin():
+        cancelled = db.execute(
+            update(Booking)
+            .where(
+                Booking.id == booking_id,
+                Booking.status.in_(allowed_from),
+            )
+            .values(status="cancelled")
+            .returning(Booking.provider_id, Booking.slot_id)
+        ).one_or_none()
+
+        if cancelled is None:
+            booking = db.get(Booking, booking_id)
+            if booking is None:
+                raise BookingError(404, "Booking not found")
+            if booking.status == "cancelled":
+                raise BookingError(409, "Booking is already cancelled")
+            raise BookingError(409, f"Booking cannot be cancelled from status '{booking.status}'")
+
+        provider_id, slot_id = cancelled
+        provider = db.get(Provider, provider_id)
+        slot = db.get(ProviderSlot, slot_id)
+        if provider is None or slot is None:
+            raise BookingError(404, "Booking provider or slot not found")
+
+        slot.is_booked = False
+        result = BookingResult(
+            booking_id=booking_id,
+            status="cancelled",
             provider=provider,
             slot=slot,
         )

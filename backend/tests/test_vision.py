@@ -228,3 +228,57 @@ def test_invalid_structured_output_returns_none_and_logs(
 
     assert result is None
     assert "invalid structured output" in caplog.text
+
+
+class RateLimitError(RuntimeError):
+    status_code = 429
+
+
+def test_rate_limit_error_is_reraised(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    error = RateLimitError("Gemini rate limit exceeded")
+    setup_fake_gemini(monkeypatch, error=error)
+
+    with pytest.raises(RateLimitError):
+        vision.diagnose_photo(b"image", "image/jpeg")
+
+    assert "Photo diagnosis rate limit reached" in caplog.text
+
+
+def test_nested_rate_limit_error_is_reraised(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rate_limit_error = RateLimitError("Gemini rate limit exceeded")
+    error = ExceptionGroup(
+        "Multiple Gemini failures",
+        [RuntimeError("Another provider failed"), rate_limit_error],
+    )
+    setup_fake_gemini(monkeypatch, error=error)
+
+    with pytest.raises(ExceptionGroup):
+        vision.diagnose_photo(b"image", "image/jpeg")
+
+    assert "Photo diagnosis rate limit reached" in caplog.text
+
+
+def test_rate_limit_helper_detects_response_status_code() -> None:
+    error = RuntimeError("Provider request failed")
+    error.response = SimpleNamespace(status_code=429)  # type: ignore[attr-defined]
+
+    assert vision.is_rate_limit_error(error) is True
+
+
+def test_rate_limit_helper_detects_chained_cause() -> None:
+    rate_limit_error = RateLimitError("Gemini quota exceeded")
+
+    try:
+        raise RuntimeError("Wrapped provider error") from rate_limit_error
+    except RuntimeError as error:
+        assert vision.is_rate_limit_error(error) is True
+
+
+def test_rate_limit_helper_rejects_regular_error() -> None:
+    assert vision.is_rate_limit_error(RuntimeError("Connection failed")) is False

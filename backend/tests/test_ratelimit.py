@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -6,7 +8,10 @@ from app.agent.state import AgentState
 from app.api.v1 import chat
 
 
-def mock_run_agent(message: str) -> AgentState:
+def mock_run_agent(
+    message: str,
+    session_id: UUID | None = None,
+) -> AgentState:
     return {
         "reply": "Mock response",
         "language": "en",

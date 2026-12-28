@@ -67,7 +67,11 @@ async def chat(
 ) -> ChatOut:
     chat_session = get_or_create_chat_session(db, body.session_id)
 
-    state = await run_in_threadpool(run_agent, body.message)
+    state = await run_in_threadpool(
+        run_agent,
+        body.message,
+        chat_session.id,
+    )
 
     chat_session.language = state.get("language", "en")
     db.commit()
