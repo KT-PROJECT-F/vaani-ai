@@ -1,4 +1,4 @@
-export interface AdminStats {
+﻿export interface AdminStats {
   totalRequests: number;
   bookings: number;
   emergencies: number;
@@ -70,14 +70,16 @@ export const sampleData: AdminDashboardData = {
   ],
 
   requestsByHour: [
-    { hour: "6 AM", requests: 12 },
-    { hour: "8 AM", requests: 35 },
-    { hour: "10 AM", requests: 58 },
-    { hour: "12 PM", requests: 72 },
-    { hour: "2 PM", requests: 65 },
-    { hour: "4 PM", requests: 88 },
-    { hour: "6 PM", requests: 105 },
-    { hour: "8 PM", requests: 76 },
-    { hour: "10 PM", requests: 30 },
+    { hour: "6 AM", requests: 28 },
+    { hour: "8 AM", requests: 81 },
+    { hour: "10 AM", requests: 134 },
+    { hour: "12 PM", requests: 166 },
+    { hour: "2 PM", requests: 150 },
+    { hour: "4 PM", requests: 203 },
+    { hour: "6 PM", requests: 243 },
+    { hour: "8 PM", requests: 176 },
+    { hour: "10 PM", requests: 69 },
   ],
 };
+
+

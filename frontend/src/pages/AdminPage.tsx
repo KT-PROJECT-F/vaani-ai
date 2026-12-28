@@ -1,4 +1,4 @@
-import {
+﻿import {
   Bar,
   BarChart,
   CartesianGrid,
@@ -98,22 +98,27 @@ function AdminPage() {
           <h2 className="mb-5 text-lg font-semibold text-slate-900">
             Requests by City
           </h2>
-
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={sampleData.requestsByCity}
-                margin={{ top: 5, right: 10, left: -15, bottom: 5 }}
+                layout="vertical"
+                margin={{ top: 5, right: 15, left: 5, bottom: 5 }}
               >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="city" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 11 }} />
+                <YAxis
+                  type="category"
+                  dataKey="city"
+                  width={85}
+                  tick={{ fontSize: 11 }}
+                />
                 <Tooltip />
                 <Bar
                   dataKey="requests"
                   name="Requests"
                   fill="#2563eb"
-                  radius={[5, 5, 0, 0]}
+                  radius={[0, 5, 5, 0]}
                 />
               </BarChart>
             </ResponsiveContainer>
@@ -167,7 +172,7 @@ function AdminPage() {
             Language Mix
           </h2>
 
-          <div className="h-72 w-full">
+          <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -175,13 +180,9 @@ function AdminPage() {
                   dataKey="requests"
                   nameKey="language"
                   cx="50%"
-                  cy="45%"
-                  outerRadius="75%"
-                  label={({ name, percent }) =>
-                    `${languageLabels[String(name)] ?? name} ${(
-                      (percent ?? 0) * 100
-                    ).toFixed(0)}%`
-                  }
+                  cy="50%"
+                  innerRadius={40}
+                  outerRadius={85}
                 >
                   {sampleData.languageMix.map((entry, index) => (
                     <Cell
@@ -191,16 +192,54 @@ function AdminPage() {
                   ))}
                 </Pie>
                 <Tooltip
-                  formatter={(value) => [value, "Requests"]}
-                  labelFormatter={(label) =>
-                    languageLabels[String(label)] ?? String(label)
-                  }
+                  formatter={(value, name) => [
+                    `${value} requests`,
+                    languageLabels[String(name)] ?? String(name),
+                  ]}
                 />
               </PieChart>
             </ResponsiveContainer>
           </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            {sampleData.languageMix.map((entry, index) => {
+              const total = sampleData.languageMix.reduce(
+                (sum, item) => sum + item.requests,
+                0
+              );
+
+              const percentage =
+                total > 0
+                  ? ((entry.requests / total) * 100).toFixed(0)
+                  : "0";
+
+              return (
+                <div
+                  key={entry.language}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <span
+                    className="h-3 w-3 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor:
+                        languageColors[index % languageColors.length],
+                    }}
+                  />
+
+                  <span className="text-slate-700">
+                    {languageLabels[entry.language] ?? entry.language}
+                  </span>
+
+                  <span className="ml-auto font-semibold text-slate-900">
+                    {percentage}%
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </article>
       </section>
+
 
       {/* Requests by Hour */}
       <section className="grid grid-cols-1 gap-6">
@@ -238,3 +277,4 @@ function AdminPage() {
 }
 
 export default AdminPage;
+
