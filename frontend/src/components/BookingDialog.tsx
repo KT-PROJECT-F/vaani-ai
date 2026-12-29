@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import axios from "axios";
-import type { Provider, Urgency } from "../api/types";
+import type { BookingPrefill, Provider, Urgency } from "../api/types";
 import { useBooking } from "../hooks/useBooking";
 
 interface BookingDialogProps {
   provider: Provider;
+  bookingPrefill?: BookingPrefill;
   open: boolean;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
@@ -64,13 +65,14 @@ function getCancellationErrorMessage(error: unknown): string {
 
 export function BookingDialog({
   provider,
+  bookingPrefill,
   open,
   onClose,
   returnFocusRef,
 }: BookingDialogProps) {
   const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null);
-  const [problem, setProblem] = useState("");
-  const [urgency, setUrgency] = useState<Urgency | "">("");
+  const [problem, setProblem] = useState(bookingPrefill?.problem ?? "");
+  const [urgency, setUrgency] = useState<Urgency | "">(bookingPrefill?.urgency ?? "");
   const [showCancelPrompt, setShowCancelPrompt] = useState(false);
 
   const dialogRef = useRef<HTMLElement>(null);
@@ -480,6 +482,7 @@ export function BookingDialog({
                     area: provider.area || null,
                     problem: problem.trim(),
                     urgency,
+                    ...(bookingPrefill?.session_id ? { session_id: bookingPrefill.session_id } : {}),
                   });
                 }}
                 className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"

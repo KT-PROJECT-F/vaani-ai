@@ -1,15 +1,18 @@
 
+import type { BookingPrefill } from "../api/types";
 import { useProviders } from "../hooks/useProviders";
 import { ProviderCard } from "./ProviderCard";
 
 interface ProviderListProps {
   service: string;
   city: string | null;
+  bookingPrefill?: BookingPrefill;
 }
 
 export function ProviderList({
   service,
   city,
+  bookingPrefill,
 }: ProviderListProps) {
   const isValidRequest =
     Boolean(city) && service.toLowerCase() !== "unknown";
@@ -51,6 +54,7 @@ export function ProviderList({
             key={provider.id}
             provider={provider}
             headingLevel="h4"
+            bookingPrefill={bookingPrefill}
           />
         ))}
       </div>

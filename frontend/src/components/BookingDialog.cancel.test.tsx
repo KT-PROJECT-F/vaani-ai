@@ -258,4 +258,56 @@ describe("BookingDialog cancellation", () => {
       await screen.findByText("Booking cancelled"),
     ).toBeInTheDocument();
   });
+
+  it("prefills problem and urgency and sends the chat session ID when booking", async () => {
+    vi.mocked(createBooking).mockResolvedValue(mockBooking);
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+
+    const returnFocusRef = {
+      current: document.createElement("button"),
+    };
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <BookingDialog
+          provider={mockProvider}
+          bookingPrefill={{
+            problem: "Water leakage",
+            urgency: "emergency",
+            session_id: "test-session-123",
+          }}
+          open
+          onClose={vi.fn()}
+          returnFocusRef={returnFocusRef}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByLabelText("Describe your problem")).toHaveValue("Water leakage");
+    expect(screen.getByLabelText("How urgent is this?")).toHaveValue("emergency");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Wed 16 Dec, 10:00 AM" }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm booking" }),
+    );
+
+    await waitFor(() => {
+      expect(createBooking).toHaveBeenCalledWith(
+        expect.objectContaining({
+          problem: "Water leakage",
+          urgency: "emergency",
+          session_id: "test-session-123",
+        }),
+      );
+    });
+  });
 });
