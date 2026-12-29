@@ -145,15 +145,13 @@ def diagnose_photo(
     except Exception as exc:
         if is_rate_limit_error(exc):
             logger.warning(
-                "Photo diagnosis rate limit reached (%s): %s",
+                "Photo diagnosis rate limit reached (%s)",
                 type(exc).__name__,
-                exc,
             )
             raise
 
         logger.warning(
-            "Photo diagnosis failed (%s): %s",
+            "Photo diagnosis failed (%s)",
             type(exc).__name__,
-            exc,
         )
         return None
