@@ -56,7 +56,7 @@ def test_missing_language_falls_back_to_english() -> None:
     assert result["reply"].startswith(SAFETY_HEADERS["en"])
 
 
-def test_reply_without_safety_steps_is_unchanged() -> None:
+def test_reply_without_search_status_keeps_confirmation() -> None:
     request = ServiceRequest(
         service="plumber",
         city="Hyderabad",
@@ -297,6 +297,102 @@ def test_mixed_language_uses_english_provider_format(
     assert "Ravi Plumbing" in result["reply"]
 
 
+@pytest.mark.parametrize(
+    ("language", "expected_intro", "expected_heading"),
+    [
+        (
+            "en",
+            "Search results for plumber in Hyderabad (today):",
+            "Matching providers:",
+        ),
+        (
+            "te",
+            "Hyderabadలో plumber కోసం (today) శోధన ఫలితాలు:",
+            "మీ అవసరానికి సరిపోలే సర్వీస్ ప్రొవైడర్లు:",
+        ),
+        (
+            "hi",
+            "Hyderabad में plumber के लिए (today) खोज के परिणाम:",
+            "आपकी ज़रूरत से मेल खाने वाले सर्विस प्रोवाइडर:",
+        ),
+    ],
+)
+def test_completed_search_uses_matching_provider_wording(
+    language: str,
+    expected_intro: str,
+    expected_heading: str,
+    sample_providers: list[ProviderResult],
+) -> None:
+    result = respond_node(
+        {
+            "language": language,
+            "request": ServiceRequest(
+                service="plumber",
+                city="Hyderabad",
+                urgency="today",
+                time_window="evening",
+            ),
+            "providers": sample_providers,
+            "provider_search_status": "found",
+        }
+    )
+
+    reply = result["reply"]
+
+    assert expected_intro in reply
+    assert expected_heading in reply
+    assert "available providers" not in reply.lower()
+    assert "Looking for" not in reply
+
+
+@pytest.mark.parametrize(
+    ("language", "expected_intro", "expected_message"),
+    [
+        (
+            "en",
+            "I searched for a plumber in Hyderabad (today).",
+            "Please try another city.",
+        ),
+        (
+            "te",
+            "Hyderabadలో plumber కోసం (today) వెతికాను.",
+            "దయచేసి మరో నగరాన్ని ప్రయత్నించండి.",
+        ),
+        (
+            "hi",
+            "मैंने Hyderabad में plumber के लिए (today) खोज की।",
+            "कृपया किसी दूसरे शहर में प्रयास करें।",
+        ),
+    ],
+)
+def test_no_providers_suggests_another_city_not_area(
+    language: str,
+    expected_intro: str,
+    expected_message: str,
+) -> None:
+    result = respond_node(
+        {
+            "language": language,
+            "request": ServiceRequest(
+                service="plumber",
+                city="Hyderabad",
+                urgency="today",
+                time_window="evening",
+            ),
+            "providers": [],
+            "provider_search_status": "not_found",
+        }
+    )
+
+    reply = result["reply"]
+
+    assert expected_intro in reply
+    assert expected_message in reply
+    assert "another area" not in reply.lower()
+    assert "వేరే ప్రాంతం" not in reply
+    assert "दूसरा क्षेत्र" not in reply
+
+
 @pytest.mark.parametrize("language", ["en", "te", "hi"])
 def test_no_matching_providers_returns_localized_message(language: str) -> None:
     result = respond_node(
@@ -362,4 +458,4 @@ def test_provider_search_error_keeps_normal_confirmation() -> None:
         }
     )
 
-    assert result["reply"] == ("Got it. Looking for a plumber in Hyderabad (today).")
+    assert result["reply"] == "Got it. Looking for a plumber in Hyderabad (today)."

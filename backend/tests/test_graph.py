@@ -16,6 +16,15 @@ from app.agent.schemas import ServiceRequest
 from app.agent.state import Intent, ProviderResult
 
 
+def empty_provider_searcher(
+    service: str,
+    city: str,
+    area: str | None,
+) -> list[ProviderResult]:
+    """Avoid database access in graph tests that do not test provider search."""
+    return []
+
+
 @pytest.mark.parametrize(
     ("intent", "expected"),
     [
@@ -52,7 +61,10 @@ def test_graph_uses_injected_extractor() -> None:
             time_window="evening",
         )
 
-    result = build_graph(fake_llm).invoke({"message": "anything"})
+    result = build_graph(
+        extractor=fake_llm,
+        provider_searcher=empty_provider_searcher,
+    ).invoke({"message": "anything"})
 
     assert result["request"].service == "carpenter"
 
@@ -72,6 +84,52 @@ def test_safety_first_for_gas() -> None:
     assert result["request"].urgency == "emergency"
     assert result["safety_steps"]
     assert result["reply"].startswith("Safety first")
+
+
+def test_gas_leak_returns_providers_after_safety_instructions() -> None:
+    def fake_extractor(text: str) -> ServiceRequest:
+        return ServiceRequest(
+            service="plumber",
+            problem="Gas leak in the kitchen",
+            urgency="emergency",
+            city="Guntur",
+            time_window="today",
+        )
+
+    def fake_searcher(
+        service: str,
+        city: str,
+        area: str | None,
+    ) -> list[ProviderResult]:
+        return [
+            {
+                "name": "SafeFlow Plumbing",
+                "area": "Brodipet",
+                "rating": 4.8,
+                "price_min": 500,
+                "price_max": 1200,
+            }
+        ]
+
+    result = build_graph(
+        extractor=fake_extractor,
+        provider_searcher=fake_searcher,
+    ).invoke({"message": "There is a gas leak in my kitchen in Guntur"})
+
+    reply = result["reply"]
+
+    assert result["request"].urgency == "emergency"
+    assert result["provider_search_status"] == "found"
+    assert "SafeFlow Plumbing" in reply
+    assert result["safety_steps"]
+
+    safety_position = reply.index("Safety first:")
+    provider_position = reply.index("Matching providers:")
+
+    assert safety_position < provider_position
+
+    for step in result["safety_steps"]:
+        assert reply.index(step) < provider_position
 
 
 def test_asks_for_city_in_telugu() -> None:
@@ -159,7 +217,10 @@ def test_service_request_still_uses_extractor() -> None:
             time_window="evening",
         )
 
-    result = build_graph(fake_extractor).invoke({"message": "hi, my tap is leaking in Guntur"})
+    result = build_graph(
+        extractor=fake_extractor,
+        provider_searcher=empty_provider_searcher,
+    ).invoke({"message": "hi, my tap is leaking in Guntur"})
 
     assert result["intent"] == "service_request"
     assert calls == ["hi, my tap is leaking in Guntur"]
@@ -535,7 +596,10 @@ def test_run_agent_continues_when_tracing_callback_raises(
             time_window="evening",
         )
 
-    agent = build_graph(extractor)
+    agent = build_graph(
+        extractor=extractor,
+        provider_searcher=empty_provider_searcher,
+    )
     monkeypatch.setattr(
         graph_module,
         "get_stateless_agent",
