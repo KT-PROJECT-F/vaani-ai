@@ -56,7 +56,7 @@ describe("QuickReplies", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends a readable sentence when a service is selected", () => {
+  it("sends only the selected service label", () => {
     const onSelect = vi.fn();
 
     render(
@@ -72,10 +72,10 @@ describe("QuickReplies", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Electrician" }));
 
-    expect(onSelect).toHaveBeenCalledWith("I need an electrician");
+    expect(onSelect).toHaveBeenCalledWith("Electrician");
   });
 
-  it("preserves the known city and time when a service is selected", () => {
+  it("sends only the selected service label when city and time are known", () => {
     const onSelect = vi.fn();
 
     render(
@@ -93,9 +93,7 @@ describe("QuickReplies", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Plumber" }));
 
-    expect(onSelect).toHaveBeenCalledWith(
-      "I need a plumber in Guntur this evening",
-    );
+    expect(onSelect).toHaveBeenCalledWith("Plumber");
   });
 
   it("shows supported cities when city is missing", () => {
@@ -115,7 +113,7 @@ describe("QuickReplies", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends a readable service name and selected city", () => {
+  it("sends only the selected city label", () => {
     const onSelect = vi.fn();
 
     render(
@@ -131,12 +129,10 @@ describe("QuickReplies", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Guntur" }));
 
-    expect(onSelect).toHaveBeenCalledWith(
-      "I need a water tanker in Guntur",
-    );
+    expect(onSelect).toHaveBeenCalledWith("Guntur");
   });
 
-  it("preserves the known time when a city is selected", () => {
+  it("sends only the selected city when time is already known", () => {
     const onSelect = vi.fn();
 
     render(
@@ -152,9 +148,7 @@ describe("QuickReplies", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Vijayawada" }));
 
-    expect(onSelect).toHaveBeenCalledWith(
-      "I need AC repair in Vijayawada this evening",
-    );
+    expect(onSelect).toHaveBeenCalledWith("Vijayawada");
   });
 
   it("shows time options when time is missing", () => {
@@ -178,7 +172,7 @@ describe("QuickReplies", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends the readable service, city, and selected time", () => {
+  it("sends only the selected time label", () => {
     const onSelect = vi.fn();
 
     render(
@@ -190,9 +184,7 @@ describe("QuickReplies", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Evening" }));
 
-    expect(onSelect).toHaveBeenCalledWith(
-      "I need a plumber in Guntur this evening",
-    );
+    expect(onSelect).toHaveBeenCalledWith("Evening");
   });
 
   it("does not show ordinary time options for emergency requests", () => {
@@ -207,6 +199,7 @@ describe("QuickReplies", () => {
     );
 
     expect(container.firstChild).toBeNull();
+
     expect(
       screen.queryByRole("button", { name: "Morning" }),
     ).not.toBeInTheDocument();

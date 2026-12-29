@@ -2,12 +2,16 @@
 
 import logging
 from typing import Any
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter
+from psycopg import Error as PostgresError
+from psycopg_pool import PoolTimeout
 from starlette.concurrency import run_in_threadpool
 
 from app.agent.graph import run_agent
+from app.channels.telegram_session import get_or_create_telegram_session
 from app.core.config import get_settings
 from app.llm.vision import diagnose_photo
 from app.voice.stt import STTUnavailableError, transcribe
@@ -22,6 +26,16 @@ router = APIRouter(prefix="/telegram", tags=["telegram"])
 
 TELEGRAM_TIMEOUT_SECONDS = 10.0
 TELEGRAM_MAX_MESSAGE_LENGTH = 4096
+WELCOME_MESSAGE = (
+    "Welcome to Vaani AI! How can I help you today? "
+    "Tell me what service you need.\n\n"
+    "Use /new to start a fresh conversation."
+)
+SESSION_RESET_FAILED_MESSAGE = (
+    "Could not start a new conversation because "
+    "conversation storage is temporarily unavailable. "
+    "Please try /new again later."
+)
 
 
 class FileTooLargeError(RuntimeError):
@@ -32,12 +46,36 @@ class AudioTooLargeError(FileTooLargeError):
     """Telegram voice note exceeds the configured audio size limit."""
 
 
-async def _run_agent(text: str) -> str | None:
-    """Run the agent and return its reply, or None on failure."""
+async def _run_agent(
+    text: str,
+    session_id: UUID | None = None,
+) -> str | None:
+    """Run the agent, falling back to stateless execution on storage failure."""
     try:
-        state = await run_in_threadpool(run_agent, text)
+        try:
+            state = await run_in_threadpool(
+                run_agent,
+                text,
+                session_id,
+            )
+        except (PostgresError, PoolTimeout) as exc:
+            if session_id is None:
+                raise
+
+            logger.warning(
+                "Telegram conversation storage failed (%s); retrying without a session",
+                type(exc).__name__,
+            )
+
+            state = await run_in_threadpool(
+                run_agent,
+                text,
+                None,
+            )
+
         reply: str = state["reply"]
         return reply
+
     except Exception as exc:
         logger.error(
             "Telegram agent execution failed (%s)",
@@ -192,6 +230,7 @@ def _format_voice_reply(transcript: str, reply: str) -> str:
 async def _handle_voice(
     voice: dict[str, Any],
     chat_id: int,
+    session_id: UUID | None = None,
 ) -> None:
     """Transcribe a Telegram voice note and send the agent's reply."""
     settings = get_settings()
@@ -274,7 +313,7 @@ async def _handle_voice(
         )
         return
 
-    reply = await _run_agent(transcript.text)
+    reply = await _run_agent(transcript.text, session_id)
 
     if reply is None:
         await _send_message(
@@ -417,6 +456,25 @@ async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
         return {"ok": True}
 
     chat_id = chat["id"]
+    command = (
+        text.strip().split()[0].split("@")[0].lower()
+        if isinstance(text, str) and text.strip()
+        else ""
+    )
+    force_new = command in ("/start", "/new")
+
+    session_id = await run_in_threadpool(
+        get_or_create_telegram_session,
+        chat_id,
+        force_new=force_new,
+    )
+
+    if force_new:
+        token = get_settings().telegram_bot_token
+        reset_reply = SESSION_RESET_FAILED_MESSAGE if session_id is None else WELCOME_MESSAGE
+
+        await _send_message(token, chat_id, reset_reply)
+        return {"ok": True}
 
     if isinstance(photos, list) and photos:
         await _handle_photo(
@@ -427,13 +485,13 @@ async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
         return {"ok": True}
 
     if isinstance(voice, dict):
-        await _handle_voice(voice, chat_id)
+        await _handle_voice(voice, chat_id, session_id)
         return {"ok": True}
 
     if not isinstance(text, str):
         return {"ok": True}
 
-    reply = await _run_agent(text)
+    reply = await _run_agent(text, session_id)
 
     if reply is None:
         return {"ok": True}
