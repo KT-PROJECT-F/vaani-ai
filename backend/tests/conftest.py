@@ -1,4 +1,13 @@
 import os
+
+# Tests must never call real LLMs, speech APIs, or Langfuse.
+os.environ["GROQ_API_KEY"] = ""
+os.environ["GOOGLE_API_KEY"] = ""
+os.environ["ENABLE_LOCAL_FALLBACKS"] = "false"
+os.environ["LANGFUSE_PUBLIC_KEY"] = ""
+os.environ["LANGFUSE_SECRET_KEY"] = ""
+os.environ["LANGFUSE_HOST"] = ""
+
 from collections.abc import AsyncIterator, Generator
 from unittest.mock import AsyncMock, Mock
 
@@ -15,11 +24,6 @@ from app.db.session import get_db
 from app.main import app
 from app.voice import stt
 from app.voice.stt import Transcript
-
-# Tests never call real LLMs or speech APIs.
-os.environ["GROQ_API_KEY"] = ""
-os.environ["GOOGLE_API_KEY"] = ""
-os.environ["ENABLE_LOCAL_FALLBACKS"] = "false"
 
 
 @pytest.fixture(autouse=True)
