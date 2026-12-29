@@ -6,6 +6,7 @@ provider search, and response generation.
 """
 
 import logging
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Any, Literal, cast
 from uuid import UUID
@@ -88,6 +89,7 @@ def build_graph(
     extractor: Extractor | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
     provider_searcher: ProviderSearcher | None = None,
+    language_node: Callable[[AgentState], AgentState] = detect_language_node,
 ) -> CompiledStateGraph:
     """Build and compile the agent graph."""
 
@@ -112,7 +114,7 @@ def build_graph(
 
     graph = StateGraph(AgentState)
     graph.add_node("reset_turn", reset_turn_state)
-    graph.add_node("detect_language", detect_language_node)
+    graph.add_node("detect_language", cast(Any, language_node))
     graph.add_node("classify_intent", classify_intent_node)
     graph.add_node("extract_details", extract)
     graph.add_node("safety_check", safety_check_node)

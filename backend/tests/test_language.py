@@ -8,6 +8,7 @@ from app.agent.nodes.language import (
     detect_language,
     detect_language_node,
     llm_detect_language,
+    rule_based_detect_language_node,
 )
 
 
@@ -195,6 +196,52 @@ def test_script_detection_skips_llm(
     monkeypatch.setattr(language_module, "llm_detect_language", llm)
 
     result = detect_language_node({"message": text})
+
+    assert result["language"] == expected
+    llm.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("previous_language", "city", "expected"),
+    [
+        ("te", "Guntur", "te"),
+        ("hi", "Hyderabad", "hi"),
+    ],
+)
+def test_rule_based_node_preserves_language_for_city_only_reply(
+    previous_language: str,
+    city: str,
+    expected: str,
+) -> None:
+    result = rule_based_detect_language_node(
+        {
+            "message": city,
+            "language": previous_language,
+        }
+    )
+
+    assert result["language"] == expected
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("మా ఇంట్లో కరెంట్ పోయింది", "te"),
+        ("मेरे घर की बिजली चली गई", "hi"),
+        ("Ghar mein paani nahi aa raha", "mixed"),
+        ("Naku plumber kavali", "mixed"),
+        ("Please send a plumber", "en"),
+    ],
+)
+def test_rule_based_node_detects_language_without_llm(
+    message: str,
+    expected: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = Mock(side_effect=AssertionError("LLM must not be called"))
+    monkeypatch.setattr(language_module, "llm_detect_language", llm)
+
+    result = rule_based_detect_language_node({"message": message})
 
     assert result["language"] == expected
     llm.assert_not_called()

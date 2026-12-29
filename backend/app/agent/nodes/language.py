@@ -202,3 +202,15 @@ def detect_language_node(state: AgentState) -> AgentState:
     language = llm_detect_language(text)
 
     return {"language": language or detect_language(text)}
+
+
+def rule_based_detect_language_node(state: AgentState) -> AgentState:
+    """Detect language using rules only, without making LLM calls."""
+    text = state["message"]
+    previous_language = state.get("language")
+    normalized_text = text.strip().lower().strip(".,!? ")
+
+    if previous_language is not None and normalized_text in LOCATION_ONLY_MESSAGES:
+        return {"language": previous_language}
+
+    return {"language": detect_language(text)}
