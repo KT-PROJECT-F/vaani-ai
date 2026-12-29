@@ -3,12 +3,6 @@
 export type Language = "en" | "te" | "hi" | "mixed";
 export type Urgency = "emergency" | "today" | "flexible";
 
-export interface BookingPrefill {
-  problem: string;
-  urgency: Urgency;
-  session_id: string | null;
-}
-
 export interface ServiceRequest {
   service: string;
   problem: string;

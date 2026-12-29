@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import axios from "axios";
-import type { BookingPrefill, Provider, Urgency } from "../api/types";
+import type { Provider, Urgency } from "../api/types";
+import type { BookingPrefill } from "../types/booking";
 import { useBooking } from "../hooks/useBooking";
 
 interface BookingDialogProps {

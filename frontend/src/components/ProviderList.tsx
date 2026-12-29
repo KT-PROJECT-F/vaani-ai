@@ -1,5 +1,5 @@
 
-import type { BookingPrefill } from "../api/types";
+import type { BookingPrefill } from "../types/booking";
 import { useProviders } from "../hooks/useProviders";
 import { ProviderCard } from "./ProviderCard";
 

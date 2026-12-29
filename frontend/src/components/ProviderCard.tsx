@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import type { BookingPrefill, Provider } from "../api/types";
+import type { Provider } from "../api/types";
+import type { BookingPrefill } from "../types/booking";
 import { BookingDialog } from "./BookingDialog";
 
 interface ProviderCardProps {
