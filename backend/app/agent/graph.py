@@ -1,7 +1,8 @@
 """The LangGraph agent.
 
 Greetings and thanks go directly to response generation.
-Service requests and other messages go through extraction and safety checks.
+Service requests and other messages go through extraction, safety checks,
+provider search, and response generation.
 """
 
 import logging
@@ -23,6 +24,7 @@ from app.agent.nodes.intent import classify_intent_node
 from app.agent.nodes.language import detect_language_node
 from app.agent.nodes.respond import respond_node
 from app.agent.nodes.safety import safety_check_node
+from app.agent.nodes.search import ProviderSearcher, find_providers_node
 from app.agent.schemas import ServiceRequest
 from app.agent.state import AgentState
 from app.core.config import get_settings
@@ -39,6 +41,8 @@ def reset_turn_state(state: AgentState) -> AgentState:
     return {
         "intent": "other",
         "safety_steps": [],
+        "providers": [],
+        "provider_search_status": None,
         "reply": "",
     }
 
@@ -83,12 +87,20 @@ def route_after_intent(
 def build_graph(
     extractor: Extractor | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
+    provider_searcher: ProviderSearcher | None = None,
 ) -> CompiledStateGraph:
     """Build and compile the agent graph."""
 
     def extract(state: AgentState) -> AgentState:
         result = extract_details_node(state, extractor)
-        previous_request = state.get("request") or ServiceRequest()
+        previous_request = state.get("request") or ServiceRequest(
+            service="unknown",
+            problem="",
+            urgency="flexible",
+            city=None,
+            area=None,
+            time_window=None,
+        )
         current_request = result["request"]
 
         return {
@@ -104,6 +116,10 @@ def build_graph(
     graph.add_node("classify_intent", classify_intent_node)
     graph.add_node("extract_details", extract)
     graph.add_node("safety_check", safety_check_node)
+    graph.add_node(
+        "find_providers",
+        lambda state: find_providers_node(state, provider_searcher),
+    )
     graph.add_node("respond", respond_node)
 
     graph.add_edge(START, "reset_turn")
@@ -120,7 +136,8 @@ def build_graph(
     )
 
     graph.add_edge("extract_details", "safety_check")
-    graph.add_edge("safety_check", "respond")
+    graph.add_edge("safety_check", "find_providers")
+    graph.add_edge("find_providers", "respond")
     graph.add_edge("respond", END)
 
     # Checkpointing is optional for stateless calls and tests.

@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 
 import app.agent.graph as graph_module
@@ -14,6 +15,16 @@ from app.agent.graph import build_graph, route_after_intent, run_agent
 from app.agent.nodes import language as language_module
 from app.agent.nodes.clarify import clarify_question
 from app.agent.schemas import ServiceRequest
+from app.agent.state import Intent, ProviderResult
+
+
+def empty_provider_searcher(
+    service: str,
+    city: str,
+    area: str | None,
+) -> list[ProviderResult]:
+    """Avoid database access in graph tests that do not test provider search."""
+    return []
 
 
 @pytest.mark.parametrize(
@@ -25,7 +36,7 @@ from app.agent.schemas import ServiceRequest
         ("other", "extract_details"),
     ],
 )
-def test_route_after_intent(intent: str, expected: str) -> None:
+def test_route_after_intent(intent: Intent, expected: str) -> None:
     assert route_after_intent({"intent": intent}) == expected
 
 
@@ -52,7 +63,10 @@ def test_graph_uses_injected_extractor() -> None:
             time_window="evening",
         )
 
-    result = build_graph(fake_llm).invoke({"message": "anything"})
+    result = build_graph(
+        extractor=fake_llm,
+        provider_searcher=empty_provider_searcher,
+    ).invoke({"message": "anything"})
 
     assert result["request"].service == "carpenter"
 
@@ -72,6 +86,52 @@ def test_safety_first_for_gas() -> None:
     assert result["request"].urgency == "emergency"
     assert result["safety_steps"]
     assert result["reply"].startswith("Safety first")
+
+
+def test_gas_leak_returns_providers_after_safety_instructions() -> None:
+    def fake_extractor(text: str) -> ServiceRequest:
+        return ServiceRequest(
+            service="plumber",
+            problem="Gas leak in the kitchen",
+            urgency="emergency",
+            city="Guntur",
+            time_window="today",
+        )
+
+    def fake_searcher(
+        service: str,
+        city: str,
+        area: str | None,
+    ) -> list[ProviderResult]:
+        return [
+            {
+                "name": "SafeFlow Plumbing",
+                "area": "Brodipet",
+                "rating": 4.8,
+                "price_min": 500,
+                "price_max": 1200,
+            }
+        ]
+
+    result = build_graph(
+        extractor=fake_extractor,
+        provider_searcher=fake_searcher,
+    ).invoke({"message": "There is a gas leak in my kitchen in Guntur"})
+
+    reply = result["reply"]
+
+    assert result["request"].urgency == "emergency"
+    assert result["provider_search_status"] == "found"
+    assert "SafeFlow Plumbing" in reply
+    assert result["safety_steps"]
+
+    safety_position = reply.index("Safety first:")
+    provider_position = reply.index("Matching providers:")
+
+    assert safety_position < provider_position
+
+    for step in result["safety_steps"]:
+        assert reply.index(step) < provider_position
 
 
 def test_asks_for_city_in_telugu() -> None:
@@ -159,7 +219,10 @@ def test_service_request_still_uses_extractor() -> None:
             time_window="evening",
         )
 
-    result = build_graph(fake_extractor).invoke({"message": "hi, my tap is leaking in Guntur"})
+    result = build_graph(
+        extractor=fake_extractor,
+        provider_searcher=empty_provider_searcher,
+    ).invoke({"message": "hi, my tap is leaking in Guntur"})
 
     assert result["intent"] == "service_request"
     assert calls == ["hi, my tap is leaking in Guntur"]
@@ -182,7 +245,7 @@ def test_graph_classifies_emergency_as_service_request() -> None:
 def test_build_graph_saves_state_with_checkpointer() -> None:
     checkpointer = MemorySaver()
     graph = build_graph(checkpointer=checkpointer)
-    config = {"configurable": {"thread_id": "integration-session"}}
+    config: RunnableConfig = {"configurable": {"thread_id": "integration-session"}}
 
     graph.invoke({"message": "Hello"}, config=config)
 
@@ -318,7 +381,7 @@ def test_run_agent_without_session_uses_stateless_graph(
 
 def test_checkpointed_session_does_not_reuse_previous_turn_safety_data() -> None:
     graph = build_graph(checkpointer=MemorySaver())
-    config = {"configurable": {"thread_id": "gas-follow-up-session"}}
+    config: RunnableConfig = {"configurable": {"thread_id": "gas-follow-up-session"}}
 
     first_result = graph.invoke(
         {"message": "gas leak in my kitchen in Guntur"},
@@ -398,7 +461,7 @@ def test_same_session_preserves_language_and_merges_request() -> None:
         checkpointer=checkpointer,
     )
 
-    config = {"configurable": {"thread_id": "same-session"}}
+    config: RunnableConfig = {"configurable": {"thread_id": "same-session"}}
 
     first_result = graph.invoke(
         {"message": "నాకు ప్లంబర్ కావాలి"},
@@ -438,8 +501,8 @@ def test_different_session_does_not_reuse_previous_request() -> None:
         checkpointer=checkpointer,
     )
 
-    first_config = {"configurable": {"thread_id": "first-session"}}
-    second_config = {"configurable": {"thread_id": "second-session"}}
+    first_config: RunnableConfig = {"configurable": {"thread_id": "first-session"}}
+    second_config: RunnableConfig = {"configurable": {"thread_id": "second-session"}}
 
     graph.invoke(
         {"message": "I need a plumber"},
@@ -479,7 +542,7 @@ def test_new_service_does_not_inherit_previous_emergency_urgency() -> None:
         checkpointer=checkpointer,
     )
 
-    config = {"configurable": {"thread_id": "urgency-follow-up-session"}}
+    config: RunnableConfig = {"configurable": {"thread_id": "urgency-follow-up-session"}}
 
     first_result = graph.invoke(
         {"message": "gas leak in Guntur"},
@@ -603,7 +666,10 @@ def test_run_agent_continues_when_tracing_callback_raises(
             time_window="evening",
         )
 
-    agent = build_graph(extractor)
+    agent = build_graph(
+        extractor=extractor,
+        provider_searcher=empty_provider_searcher,
+    )
     monkeypatch.setattr(
         graph_module,
         "get_stateless_agent",
@@ -617,3 +683,136 @@ def test_run_agent_continues_when_tracing_callback_raises(
     assert result["request"].service == "plumber"
     assert result["request"].city == "Guntur"
     assert result["request"].urgency == "today"
+
+
+def test_graph_uses_injected_provider_searcher() -> None:
+    calls: list[tuple[str, str, str | None]] = []
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        return ServiceRequest(
+            service="plumber",
+            city="Guntur",
+            urgency="today",
+            time_window="evening",
+        )
+
+    def fake_searcher(
+        service: str,
+        city: str,
+        area: str | None,
+    ) -> list[ProviderResult]:
+        calls.append((service, city, area))
+        return [
+            {
+                "name": "Test Plumbing",
+                "area": "Brodipet",
+                "rating": 4.5,
+                "price_min": 300,
+                "price_max": 800,
+            }
+        ]
+
+    result = build_graph(
+        extractor=fake_extractor,
+        provider_searcher=fake_searcher,
+    ).invoke({"message": "Need a plumber in Guntur this evening"})
+
+    assert calls == [("plumber", "Guntur", None)]
+    assert result["provider_search_status"] == "found"
+    assert result["providers"][0]["name"] == "Test Plumbing"
+    assert "Test Plumbing" in result["reply"]
+
+
+def test_graph_does_not_search_when_request_is_incomplete() -> None:
+    calls: list[str] = []
+
+    def fake_searcher(
+        service: str,
+        city: str,
+        area: str | None,
+    ) -> list[ProviderResult]:
+        calls.append(service)
+        return []
+
+    result = build_graph(
+        provider_searcher=fake_searcher,
+    ).invoke({"message": "Need a plumber in Guntur"})
+
+    assert calls == []
+    assert result["reply"] == clarify_question("time_window", "en")
+
+
+def test_graph_does_not_search_for_greetings() -> None:
+    calls: list[str] = []
+
+    def fake_searcher(
+        service: str,
+        city: str,
+        area: str | None,
+    ) -> list[ProviderResult]:
+        calls.append(service)
+        return []
+
+    result = build_graph(
+        provider_searcher=fake_searcher,
+    ).invoke({"message": "Hello"})
+
+    assert calls == []
+    assert result["intent"] == "greeting"
+
+
+def test_checkpointed_session_clears_previous_provider_results() -> None:
+    checkpointer = MemorySaver()
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        if "plumber" in text.lower():
+            return ServiceRequest(
+                service="plumber",
+                city="Guntur",
+                urgency="today",
+                time_window="evening",
+            )
+
+        return ServiceRequest(
+            service="unknown",
+            city=None,
+            time_window=None,
+        )
+
+    def fake_searcher(
+        service: str,
+        city: str,
+        area: str | None,
+    ) -> list[ProviderResult]:
+        return [
+            {
+                "name": "Test Plumbing",
+                "area": "Brodipet",
+                "rating": 4.5,
+                "price_min": 300,
+                "price_max": 800,
+            }
+        ]
+
+    graph = build_graph(
+        extractor=fake_extractor,
+        checkpointer=checkpointer,
+        provider_searcher=fake_searcher,
+    )
+
+    config: RunnableConfig = {"configurable": {"thread_id": "provider-reset-session"}}
+
+    first = graph.invoke(
+        {"message": "Need a plumber in Guntur this evening"},
+        config=config,
+    )
+    assert first["providers"]
+
+    second = graph.invoke(
+        {"message": "Hello"},
+        config=config,
+    )
+
+    assert second["providers"] == []
+    assert second["provider_search_status"] is None
+    assert second["intent"] == "greeting"
