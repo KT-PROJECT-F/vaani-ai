@@ -1,5 +1,4 @@
-
-import { StrictMode } from "react";
+﻿import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import {
@@ -8,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import axios from "axios";
 import App from "./App";
+import ErrorBoundary from "./components/ErrorBoundary";
 import AdminPage from "./pages/AdminPage";
 import ProvidersPage from "./pages/ProvidersPage";
 import NotFound from "./pages/NotFound";
@@ -49,12 +49,14 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<App />} />
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="/providers" element={<ProvidersPage />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <ErrorBoundary>
+          <Routes>
+            <Route path="/" element={<App />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/providers" element={<ProvidersPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
