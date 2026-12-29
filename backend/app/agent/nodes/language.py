@@ -24,6 +24,15 @@ LOCATION_ONLY_MESSAGES = {
     "tirupati",
 }
 
+KNOWN_SHORT_ANSWERS = (
+    {name.lower() for name in CITY_KEYWORDS}
+    | {keyword.lower() for keywords in CITY_KEYWORDS.values() for keyword in keywords}
+    | {service.replace("_", " ").lower() for service, _ in SERVICE_KEYWORDS}
+    | {keyword.lower() for _, keywords in SERVICE_KEYWORDS for keyword in keywords}
+    | {word.lower() for word in TIME_WORDS}
+    | {value.lower() for value in TIME_WORDS.values()}
+)
+
 ROMANIZED_HINDI = {
     "ghar",
     "mein",
@@ -104,29 +113,24 @@ def detect_language(text: str) -> Language:
     return "en"
 
 
+def normalize_short_answer(message: str) -> str:
+    """Normalize surrounding whitespace and punctuation in a short answer."""
+    return message.strip().strip(".,!?;:").strip().lower()
+
+
 def is_short_answer(message: str) -> bool:
     """Return True for a short Latin-script answer."""
-    normalized = message.strip()
+    normalized = normalize_short_answer(message)
 
     if not normalized or len(normalized.split()) > 4:
         return False
 
-    return bool(re.fullmatch(r"[A-Za-z0-9\s&-]+", normalized))
+    return bool(re.fullmatch(r"[a-z0-9\s&-]+", normalized))
 
 
 def is_known_short_answer(message: str) -> bool:
     """Return whether a short answer matches a known city, service, or time."""
-    normalized = message.strip().lower()
-    known_words = (
-        {name.lower() for name in CITY_KEYWORDS}
-        | {keyword.lower() for keywords in CITY_KEYWORDS.values() for keyword in keywords}
-        | {service.replace("_", " ").lower() for service, _ in SERVICE_KEYWORDS}
-        | {keyword.lower() for _, keywords in SERVICE_KEYWORDS for keyword in keywords}
-        | {word.lower() for word in TIME_WORDS}
-        | {value.lower() for value in TIME_WORDS.values()}
-    )
-
-    return normalized in known_words
+    return normalize_short_answer(message) in KNOWN_SHORT_ANSWERS
 
 
 def llm_detect_language(text: str) -> Language | None:

@@ -569,9 +569,13 @@ def test_new_service_does_not_inherit_previous_emergency_urgency() -> None:
         ("నాకు ప్లంబర్ కావాలి", "AC Repair", "te"),
         ("నాకు ప్లంబర్ కావాలి", "Hyderabad", "te"),
         ("నాకు ప్లంబర్ కావాలి", "Morning", "te"),
+        ("నాకు ప్లంబర్ కావాలి", "Plumber.", "te"),
+        ("నాకు ప్లంబర్ కావాలి", "Morning!", "te"),
         ("मुझे प्लंबर चाहिए", "Plumber", "hi"),
         ("मुझे प्लंबर चाहिए", "Hyderabad", "hi"),
         ("मुझे प्लंबर चाहिए", "Evening", "hi"),
+        ("मुझे प्लंबर चाहिए", "Plumber.", "hi"),
+        ("मुझे प्लंबर चाहिए", "Morning!", "hi"),
     ],
 )
 def test_checkpointed_graph_preserves_language_for_short_answers(

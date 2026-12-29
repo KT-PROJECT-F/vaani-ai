@@ -129,9 +129,13 @@ def test_node_falls_back_to_rules(monkeypatch: pytest.MonkeyPatch) -> None:
         ("te", "AC Repair"),
         ("te", "Hyderabad"),
         ("te", "Morning"),
+        ("te", "Plumber."),
+        ("te", "Morning!"),
         ("hi", "Plumber"),
         ("hi", "Hyderabad"),
         ("hi", "Evening"),
+        ("hi", "Plumber."),
+        ("hi", "Morning!"),
     ],
 )
 def test_node_preserves_language_for_known_short_answers(
