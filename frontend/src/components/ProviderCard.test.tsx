@@ -143,4 +143,17 @@ describe("ProviderCard", () => {
       await screen.findByRole("dialog", { name: "Book Sita Devi" }),
     ).toBeInTheDocument();
   });
+
+  it("opens an empty booking dialog when no chat prefill is provided", async () => {
+    renderWithQueryClient(<ProviderCard provider={mockProvider} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Book" }));
+
+    expect(
+      await screen.findByRole("dialog", { name: "Book Ravi Rao" }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByLabelText("Describe your problem")).toHaveValue("");
+    expect(screen.getByLabelText("How urgent is this?")).toHaveValue("");
+  });
 });

@@ -1,15 +1,18 @@
 import { useRef, useState } from "react";
 import type { Provider } from "../api/types";
+import type { BookingPrefill } from "../types/booking";
 import { BookingDialog } from "./BookingDialog";
 
 interface ProviderCardProps {
   provider: Provider;
   headingLevel?: "h3" | "h4";
+  bookingPrefill?: BookingPrefill;
 }
 
 export function ProviderCard({
   provider,
   headingLevel = "h3",
+  bookingPrefill,
 }: ProviderCardProps) {
   const [bookingOpen, setBookingOpen] = useState(false);
   const bookButtonRef = useRef<HTMLButtonElement>(null);
@@ -50,6 +53,7 @@ export function ProviderCard({
       {bookingOpen && (
         <BookingDialog
           provider={provider}
+          bookingPrefill={bookingPrefill}
           open={bookingOpen}
           onClose={() => setBookingOpen(false)}
           returnFocusRef={bookButtonRef}
