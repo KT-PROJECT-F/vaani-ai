@@ -51,6 +51,7 @@ class Settings(BaseSettings):
 
     # Telegram
     telegram_bot_token: str = ""
+    telegram_webhook_secret: str = ""
 
     # Rate limiting
     chat_rate_limit: str = "20/minute"
