@@ -144,6 +144,67 @@ describe("App photo diagnosis", () => {
     );
   });
 
+  it("closes the photo picker and shows loading while upload is pending", async () => {
+    let resolveUpload!: (response: ImageResponse) => void;
+
+    vi.mocked(sendImage).mockImplementationOnce(
+      () =>
+        new Promise<ImageResponse>((resolve) => {
+          resolveUpload = resolve;
+        }),
+    );
+
+    renderApp();
+
+    const file = new File(["test image"], "pipe.jpg", {
+      type: "image/jpeg",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Photo" }));
+
+    fireEvent.change(screen.getByLabelText("Upload a photo"), {
+      target: { files: [file] },
+    });
+
+    fireEvent.change(screen.getByLabelText("Optional note"), {
+      target: { value: "Leaking pipe" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    // Wait until the API request has actually started.
+    await waitFor(() => {
+      expect(sendImage).toHaveBeenCalledTimes(1);
+      expect(resolveUpload).toBeTypeOf("function");
+    });
+
+    // The picker must close immediately after sending.
+    expect(
+      screen.queryByLabelText("Upload a photo"),
+    ).not.toBeInTheDocument();
+
+    // The submitted message should appear.
+    expect(
+      screen.getByText("Photo submitted for diagnosis. Note: Leaking pipe"),
+    ).toBeInTheDocument();
+
+    // The Photo button is disabled while the upload is pending.
+    const photoButton = screen.getByRole("button", { name: "Photo" });
+
+    expect(photoButton).toBeDisabled();
+
+    // Complete the pending upload.
+    await act(async () => {
+      resolveUpload(plumberDiagnosis);
+    });
+
+    // Loading should finish and the diagnosis should appear.
+    await waitFor(() => {
+      expect(photoButton).toBeEnabled();
+      expect(screen.getByText("Leaking water pipe")).toBeInTheDocument();
+    });
+  });
+
   it("shows the hazard warning above the diagnosis details", async () => {
     vi.mocked(sendImage).mockResolvedValueOnce(tankerDiagnosis);
 
@@ -163,29 +224,29 @@ describe("App photo diagnosis", () => {
     ).toBeTruthy();
   });
 
-   it("sends the readable two-word service label in the provider request", async () => {
-  vi.mocked(sendImage).mockResolvedValueOnce(tankerDiagnosis);
-  vi.mocked(sendChat).mockResolvedValueOnce(
-    chatResponse("provider-session"),
-  );
+  it("sends the readable two-word service label in the provider request", async () => {
+    vi.mocked(sendImage).mockResolvedValueOnce(tankerDiagnosis);
+    vi.mocked(sendChat).mockResolvedValueOnce(
+      chatResponse("provider-session"),
+    );
 
-  renderApp();
+    renderApp();
 
-  await sendPhoto();
+    await sendPhoto();
 
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Find a provider" }),
-  );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Find a provider" }),
+    );
 
-  await waitFor(() => {
-    expect(sendChat).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(sendChat).toHaveBeenCalledTimes(1);
+    });
+
+    expect(vi.mocked(sendChat).mock.calls[0][0]).toEqual({
+      message:
+        "I need a Water Tanker for: Water supply issue. Please help me find a provider.",
+    });
   });
-
-  expect(vi.mocked(sendChat).mock.calls[0][0]).toEqual({
-    message:
-      "I need a Water Tanker for: Water supply issue. Please help me find a provider.",
-  });
-});
 
   it("continues the existing chat session when finding a provider", async () => {
     vi.mocked(sendChat)
