@@ -136,7 +136,15 @@ export function ResultCard({
         Detected language: {result.language}
       </p>
 
-      <ProviderList service={r.service} city={r.city} />
+      <ProviderList
+        service={r.service}
+        city={r.city}
+        bookingPrefill={{
+          problem: r.problem,
+          urgency: r.urgency,
+          session_id: result.session_id,
+        }}
+      />
     </div>
   );
 }

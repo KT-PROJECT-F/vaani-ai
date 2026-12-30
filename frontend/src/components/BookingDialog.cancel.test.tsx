@@ -258,4 +258,6 @@ describe("BookingDialog cancellation", () => {
       await screen.findByText("Booking cancelled"),
     ).toBeInTheDocument();
   });
+
 });
+

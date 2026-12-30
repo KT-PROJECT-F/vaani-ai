@@ -6,6 +6,7 @@ from typing import cast
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from app.agent.nodes.extract import CITY_KEYWORDS, SERVICE_KEYWORDS, TIME_WORDS
 from app.agent.schemas import Language
 from app.agent.state import AgentState
 from app.llm.router import get_chat_models
@@ -22,6 +23,15 @@ LOCATION_ONLY_MESSAGES = {
     "vizag",
     "tirupati",
 }
+
+KNOWN_SHORT_ANSWERS = (
+    {name.lower() for name in CITY_KEYWORDS}
+    | {keyword.lower() for keywords in CITY_KEYWORDS.values() for keyword in keywords}
+    | {service.replace("_", " ").lower() for service, _ in SERVICE_KEYWORDS}
+    | {keyword.lower() for _, keywords in SERVICE_KEYWORDS for keyword in keywords}
+    | {word.lower() for word in TIME_WORDS}
+    | {value.lower() for value in TIME_WORDS.values()}
+)
 
 ROMANIZED_HINDI = {
     "ghar",
@@ -103,6 +113,26 @@ def detect_language(text: str) -> Language:
     return "en"
 
 
+def normalize_short_answer(message: str) -> str:
+    """Normalize surrounding whitespace and punctuation in a short answer."""
+    return message.strip().strip(".,!?;:").strip().lower()
+
+
+def is_short_answer(message: str) -> bool:
+    """Return True for a short Latin-script answer."""
+    normalized = normalize_short_answer(message)
+
+    if not normalized or len(normalized.split()) > 4:
+        return False
+
+    return bool(re.fullmatch(r"[a-z0-9\s&-]+", normalized))
+
+
+def is_known_short_answer(message: str) -> bool:
+    """Return whether a short answer matches a known city, service, or time."""
+    return normalize_short_answer(message) in KNOWN_SHORT_ANSWERS
+
+
 def llm_detect_language(text: str) -> Language | None:
     """Detect language using configured fast chat models.
 
@@ -162,6 +192,9 @@ def detect_language_node(state: AgentState) -> AgentState:
 
     previous_language = state.get("language")
     normalized_text = text.strip().lower().strip(".,!? ")
+
+    if previous_language in {"te", "hi"} and is_short_answer(text) and is_known_short_answer(text):
+        return {"language": previous_language}
 
     if previous_language is not None and normalized_text in LOCATION_ONLY_MESSAGES:
         return {"language": previous_language}
