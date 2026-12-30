@@ -15,9 +15,9 @@ from langgraph.checkpoint.memory import MemorySaver  # noqa: E402
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer  # noqa: E402
 
 from app.agent.graph import build_graph  # noqa: E402
-from app.agent.nodes.language import detect_language_node  # noqa: E402
 from app.agent.schemas import Language, ServiceType  # noqa: E402
 from app.agent.state import AgentState, ProviderResult  # noqa: E402
+from app.core.config import get_settings  # noqa: E402
 from app.llm.router import make_structured_extractor  # noqa: E402
 
 FIELDS = ("service", "city", "time_window", "language")
@@ -115,6 +115,12 @@ def empty_provider_searcher(
     return []
 
 
+def llm_credentials_configured() -> bool:
+    """Check whether at least one supported LLM provider is configured."""
+    settings = get_settings()
+    return bool(settings.groq_api_key or settings.google_api_key)
+
+
 def run_conversations(
     cases: list[dict[str, Any]],
     use_llm: bool = False,
@@ -132,7 +138,6 @@ def run_conversations(
         extractor=extractor,
         checkpointer=MemorySaver(serde=serializer),
         provider_searcher=empty_provider_searcher,
-        language_node=detect_language_node,
     )
 
     results: list[dict[str, Any]] = []
@@ -242,9 +247,10 @@ def accuracy(correct: int, total: int) -> str:
     return f"{correct / total * 100:.1f}%"
 
 
-def print_report(report: dict[str, Any]) -> None:
-    """Print field accuracy, language accuracy, and failed turns."""
-    print(f"\nConversation evaluation: {report['total_turns']} turns")
+def print_report(report: dict[str, Any], mode: str) -> None:
+    """Print evaluation mode, field accuracy, language accuracy, and failures."""
+    print(f"\nEvaluation mode: {mode}")
+    print(f"Conversation evaluation: {report['total_turns']} turns")
 
     print("\nAccuracy by field:")
     for field in FIELDS:
@@ -290,9 +296,18 @@ def main() -> None:
     args = parser.parse_args()
 
     cases = load_cases(args.dataset)
+
+    if args.llm:
+        if llm_credentials_configured():
+            mode = "LLM REQUESTED (credentials configured; provider execution not guaranteed)"
+        else:
+            mode = "RULE-BASED FALLBACK (LLM requested, but no provider credentials configured)"
+    else:
+        mode = "RULE-BASED"
+
     results = run_conversations(cases, use_llm=args.llm)
     report = score_results(results)
-    print_report(report)
+    print_report(report, mode)
 
     if report["failures"]:
         raise SystemExit(1)

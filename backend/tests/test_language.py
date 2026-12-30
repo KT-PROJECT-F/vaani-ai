@@ -140,6 +140,9 @@ def test_node_falls_back_to_rules(monkeypatch: pytest.MonkeyPatch) -> None:
         ("hi", "Morning!"),
         ("hi", "Thanks"),
         ("hi", "Thank you"),
+        ("mixed", "Morning"),
+        ("mixed", "Thanks"),
+        ("en", "Morning"),
     ],
 )
 def test_node_preserves_language_for_known_short_answers(

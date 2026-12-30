@@ -201,7 +201,7 @@ def detect_language_node(state: AgentState) -> AgentState:
     previous_language = state.get("language")
     normalized_text = text.strip().lower().strip(".,!? ")
 
-    if previous_language in {"te", "hi"} and is_short_answer(text) and is_known_short_answer(text):
+    if previous_language is not None and is_short_answer(text) and is_known_short_answer(text):
         return {"language": previous_language}
 
     if previous_language is not None and normalized_text in LOCATION_ONLY_MESSAGES:
