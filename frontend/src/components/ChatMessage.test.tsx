@@ -1,5 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ImageDiagnosisResponse } from "../api/types";
 import { ChatMessage, LOW_CONFIDENCE_HINT } from "./ChatMessage";
 
 afterEach(() => cleanup());
@@ -171,4 +172,78 @@ describe("ChatMessage language display", () => {
     expect(screen.queryByText(/^Language:/)).not.toBeInTheDocument();
     expect(screen.queryByText(LOW_CONFIDENCE_HINT)).not.toBeInTheDocument();
   });
+});
+
+describe("ChatMessage photo diagnosis", () => {
+  const diagnosis: ImageDiagnosisResponse = {
+    service: "plumber",
+    problem: "Leaking water pipe",
+    hazard: false,
+    confidence: 0.95,
+  };
+
+  function renderDiagnosis(
+    result: ImageDiagnosisResponse,
+    onQuickReply = vi.fn(),
+  ) {
+    render(
+      <ChatMessage
+        message={{
+          id: 20,
+          role: "assistant",
+          diagnosis: result,
+        }}
+        onEditSubmit={vi.fn()}
+        onQuickReply={onQuickReply}
+      />,
+    );
+
+    return onQuickReply;
+  }
+
+  it("displays the diagnosed service and problem", () => {
+    renderDiagnosis(diagnosis);
+
+    expect(screen.getByText(/plumber/i)).toBeInTheDocument();
+    expect(screen.getByText("Leaking water pipe")).toBeInTheDocument();
+  });
+
+  it("shows a visible hazard warning when hazard is true", () => {
+    renderDiagnosis({
+      ...diagnosis,
+      hazard: true,
+    });
+
+    expect(screen.getByText(/hazard|warning|danger|safety/i)).toBeInTheDocument();
+  });
+
+  it("does not show a hazard warning when hazard is false", () => {
+    renderDiagnosis(diagnosis);
+
+    expect(screen.queryByText(/hazard|warning|danger/i)).not.toBeInTheDocument();
+  });
+
+  it("sends diagnosis details when Find a provider is clicked", () => {
+    const onQuickReply = renderDiagnosis(diagnosis);
+
+    fireEvent.click(screen.getByRole("button", { name: /find a provider/i }));
+
+    expect(onQuickReply).toHaveBeenCalledWith(
+      "I need a plumber for: Leaking water pipe. Please help me find a provider.",
+    );
+  });
+
+  it.each(["unknown", "none", ""])(
+    "hides Find a provider for unknown service %s",
+    (service) => {
+      renderDiagnosis({
+        ...diagnosis,
+        service,
+      });
+
+      expect(
+        screen.queryByRole("button", { name: /find a provider/i }),
+      ).not.toBeInTheDocument();
+    },
+  );
 });

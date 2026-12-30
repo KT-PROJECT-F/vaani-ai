@@ -1,5 +1,9 @@
+
 import { useState } from "react";
-import type { ChatResponse } from "../api/types";
+import type {
+  ChatResponse,
+  ImageDiagnosisResponse,
+} from "../api/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ResultCard } from "./ResultCard";
@@ -28,6 +32,17 @@ function getLanguageLabel(language: string | null | undefined): string | null {
   );
 }
 
+function isKnownService(service: string | null | undefined): boolean {
+  const normalized = service?.trim().toLowerCase();
+
+  return Boolean(
+    normalized &&
+      !["unknown", "none", "null", "n/a", "not available"].includes(
+        normalized,
+      ),
+  );
+}
+
 export type ChatMessageData =
   | {
       id: number;
@@ -47,6 +62,11 @@ export type ChatMessageData =
       id: number;
       role: "assistant";
       result: ChatResponse;
+    }
+  | {
+      id: number;
+      role: "assistant";
+      diagnosis: ImageDiagnosisResponse;
     };
 
 export type NewChatMessage =
@@ -65,6 +85,10 @@ export type NewChatMessage =
   | {
       role: "assistant";
       result: ChatResponse;
+    }
+  | {
+      role: "assistant";
+      diagnosis: ImageDiagnosisResponse;
     };
 
 interface ChatMessageProps {
@@ -86,6 +110,58 @@ export function ChatMessage({
   const [draft, setDraft] = useState("");
 
   if (message.role === "assistant") {
+    if ("diagnosis" in message) {
+      const { service, problem, hazard } = message.diagnosis;
+      const knownService = isKnownService(service);
+
+      return (
+        <div className="flex w-full justify-start">
+          <div className="w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h3 className="font-semibold text-slate-900">
+              Photo diagnosis
+            </h3>
+
+            <div className="mt-3 space-y-2 text-sm text-slate-700">
+              <p>
+                <span className="font-semibold">Service: </span>
+                {knownService ? service : "Unable to identify"}
+              </p>
+
+              <p>
+                <span className="font-semibold">Problem: </span>
+                {problem?.trim() || "Unable to identify the problem"}
+              </p>
+            </div>
+
+            {hazard && (
+              <p
+                role="alert"
+                className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-800"
+              >
+                Safety warning: This photo may show a hazardous situation.
+                Keep a safe distance and contact a qualified professional.
+              </p>
+            )}
+
+            {knownService && (
+              <Button
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  onQuickReply(
+                    `I need a ${service} for: ${problem}. Please help me find a provider.`,
+                  )
+                }
+                className="mt-4 w-full rounded-xl"
+              >
+                Find a provider
+              </Button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="flex w-full justify-start">
         <div className="w-full max-w-full">

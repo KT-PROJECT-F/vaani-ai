@@ -26,6 +26,13 @@ export interface ChatResponse {
   price_range: [number, number] | null;
 }
 
+export interface ImageDiagnosisResponse {
+  service: string;
+  problem: string;
+  hazard: boolean;
+  confidence: number;
+}
+
 export interface VoiceResponse extends ChatResponse {
   transcript: string;
   stt_provider: string;
