@@ -634,6 +634,59 @@ The endpoint has no authentication: anyone who knows a `booking_id` can cancel t
 
 After a cancellation the slot can be booked again. The database allows at most one booking per slot that is not cancelled (see `docs/adr/0003-partial-unique-index-for-bookings.md`).
 
+
+## 8. POST /api/v1/image
+
+Diagnoses a home-service problem from an uploaded photo.
+
+### Request
+
+```bash
+curl -i -X POST http://localhost:8000/api/v1/image \
+  -F "file=@photo.jpg" \
+  -F "note=Water leaking from the pipe"
+```
+
+**Request fields**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| file | file | Yes | JPEG, PNG, or WebP image |
+| note | string | No | Additional context, maximum 500 characters |
+
+The default maximum image size is 5 MB, configurable using
+`MAX_IMAGE_MB`.
+
+### Success response — HTTP 200
+
+```json
+{
+  "service": "plumber",
+  "problem": "Leaking water pipe",
+  "hazard": false,
+  "confidence": 0.95
+}
+```
+
+### Error responses
+
+| Status | Description |
+|---|---|
+| 400 | Empty image or invalid multipart request |
+| 413 | Image exceeds the configured size limit |
+| 415 | Unsupported image MIME type |
+| 422 | Request validation failed |
+| 429 | Rate limit exceeded |
+| 503 | Photo diagnosis unavailable |
+
+### Privacy
+
+Image uploads are processed in memory without writing them
+to temporary disk storage.
+
+The default rate limit is 5 requests per minute per IP,
+configurable using `IMAGE_RATE_LIMIT`.
+
 ## Rate limiting
 
 The public API endpoints have per-IP rate limits:
@@ -642,6 +695,7 @@ The public API endpoints have per-IP rate limits:
 |---|---|
 | POST `/api/v1/chat` | 20 requests per minute |
 | POST `/api/v1/voice` | 10 requests per minute |
+| POST `/api/v1/image` | 5 requests per minute |
 | GET `/api/v1/providers` | 60 requests per minute |
 | GET `/api/v1/providers/{provider_id}/slots` | 60 requests per minute |
 | POST `/api/v1/bookings` | 60 requests per minute |
@@ -651,6 +705,7 @@ These limits can be configured using the following environment variables:
 
 - `CHAT_RATE_LIMIT`
 - `VOICE_RATE_LIMIT`
+- `IMAGE_RATE_LIMIT`
 - `PROVIDERS_RATE_LIMIT` (provider search, slot listing, booking creation, and cancellation)
 
 **Rate limit exceeded — HTTP 429**
@@ -676,7 +731,6 @@ Example response:
 | Method | Path | Owner |
 |---|---|---|
 | POST | `/api/v1/auth/otp/request`, `/verify` | Pair 3 |
-| POST | `/api/v1/image` | Pair 1 |
 | GET, PATCH | `/api/v1/bookings/{id}` | Pair 3 |
 | GET | `/api/v1/users/me/bookings` | Pair 3 |
 | GET, POST, PATCH | `/api/v1/admin/providers` | Pair 3 |
