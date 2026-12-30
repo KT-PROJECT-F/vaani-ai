@@ -171,3 +171,34 @@ def test_hindi_native_service_keywords(message: str, expected_service: str) -> N
     result = rule_based_extract(message)
 
     assert result.service == expected_service
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("ఉదయం", "morning"),
+        ("మధ్యాహ్నం", "afternoon"),
+        ("సాయంత్రం", "evening"),
+        ("सुबह", "morning"),
+        ("दोपहर", "afternoon"),
+        ("शाम", "evening"),
+    ],
+)
+def test_native_language_time_words(message, expected):
+    result = rule_based_extract(message)
+
+    assert result.time_window == expected
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("నాకు ఉదయం ప్లంబర్ కావాలి", "morning"),
+        ("मुझे दोपहर में प्लंबर चाहिए", "afternoon"),
+        ("నాకు సాయంత్రం ఎలక్ట్రీషియన్ కావాలి", "evening"),
+    ],
+)
+def test_native_time_words_in_service_requests(message, expected):
+    result = rule_based_extract(message)
+
+    assert result.time_window == expected

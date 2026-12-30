@@ -1,6 +1,7 @@
 from contextlib import nullcontext
 from functools import lru_cache
 from typing import Any
+from unittest.mock import Mock
 from uuid import UUID
 
 import pytest
@@ -11,6 +12,7 @@ from langgraph.checkpoint.memory import MemorySaver
 
 import app.agent.graph as graph_module
 from app.agent.graph import build_graph, route_after_intent, run_agent
+from app.agent.nodes import language as language_module
 from app.agent.nodes.clarify import clarify_question
 from app.agent.schemas import ServiceRequest
 from app.agent.state import Intent, ProviderResult
@@ -558,6 +560,78 @@ def test_new_service_does_not_inherit_previous_emergency_urgency() -> None:
     assert second_result["request"].service == "painter"
     assert second_result["request"].urgency == "flexible"
     assert second_result["request"].city == "Guntur"
+
+
+@pytest.mark.parametrize(
+    ("first_message", "second_message", "expected_language"),
+    [
+        ("నాకు ప్లంబర్ కావాలి", "Plumber", "te"),
+        ("నాకు ప్లంబర్ కావాలి", "AC Repair", "te"),
+        ("నాకు ప్లంబర్ కావాలి", "Hyderabad", "te"),
+        ("నాకు ప్లంబర్ కావాలి", "Morning", "te"),
+        ("నాకు ప్లంబర్ కావాలి", "Plumber.", "te"),
+        ("నాకు ప్లంబర్ కావాలి", "Morning!", "te"),
+        ("मुझे प्लंबर चाहिए", "Plumber", "hi"),
+        ("मुझे प्लंबर चाहिए", "Hyderabad", "hi"),
+        ("मुझे प्लंबर चाहिए", "Evening", "hi"),
+        ("मुझे प्लंबर चाहिए", "Plumber.", "hi"),
+        ("मुझे प्लंबर चाहिए", "Morning!", "hi"),
+    ],
+)
+def test_checkpointed_graph_preserves_language_for_short_answers(
+    first_message: str,
+    second_message: str,
+    expected_language: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = Mock(side_effect=AssertionError("LLM should not be called"))
+    monkeypatch.setattr(language_module, "llm_detect_language", llm)
+
+    graph = build_graph(checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": "short-answer-session"}}
+
+    first_result = graph.invoke({"message": first_message}, config=config)
+    assert first_result["language"] == expected_language
+
+    second_result = graph.invoke({"message": second_message}, config=config)
+    assert second_result["language"] == expected_language
+
+    llm.assert_not_called()
+
+
+def test_checkpointed_graph_uses_english_without_previous_language(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(language_module, "llm_detect_language", lambda text: "en")
+
+    graph = build_graph(checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": "fresh-english-session"}}
+
+    result = graph.invoke({"message": "Plumber"}, config=config)
+
+    assert result["language"] == "en"
+
+
+def test_checkpointed_graph_switches_to_english_for_full_sentence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = Mock(return_value="en")
+    monkeypatch.setattr(language_module, "llm_detect_language", llm)
+
+    graph = build_graph(checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": "language-switch-session"}}
+
+    first_result = graph.invoke(
+        {"message": "నాకు ప్లంబర్ కావాలి"},
+        config=config,
+    )
+    assert first_result["language"] == "te"
+
+    message = "I need a plumber in Hyderabad tomorrow"
+    second_result = graph.invoke({"message": message}, config=config)
+
+    assert second_result["language"] == "en"
+    llm.assert_called_once_with(message)
 
 
 def test_run_agent_continues_when_tracing_callback_raises(
