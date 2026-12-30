@@ -35,6 +35,13 @@ export interface VoiceResponse extends ChatResponse {
   timings_ms?: Record<string, number> | null;
 }
 
+export interface ImageResponse {
+  service: string;
+  problem: string;
+  hazard: boolean;
+  confidence: number;
+}
+
 export interface Provider {
   id: number;
   name: string;

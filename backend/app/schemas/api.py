@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agent.schemas import Language, ServiceRequest, Urgency
+from app.agent.schemas import Language, PhotoDiagnosis, ServiceRequest, Urgency
 
 
 class ChatIn(BaseModel):
@@ -29,6 +29,10 @@ class VoiceOut(ChatOut):
     stt_language: str | None = None
     reply_audio_base64: str | None = None
     timings_ms: dict[str, float] | None = None
+
+
+class ImageOut(PhotoDiagnosis):
+    """Response from the photo diagnosis endpoint."""
 
 
 class ProviderOut(BaseModel):

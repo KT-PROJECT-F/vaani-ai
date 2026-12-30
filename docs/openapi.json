@@ -88,6 +88,62 @@
         }
       }
     },
+    "/api/v1/image": {
+      "post": {
+        "tags": [
+          "image"
+        ],
+        "summary": "Image",
+        "operationId": "image_api_v1_image_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_image_api_v1_image_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty image or invalid multipart request"
+          },
+          "413": {
+            "description": "Image file too large"
+          },
+          "415": {
+            "description": "Unsupported image file type"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Photo diagnosis unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/providers": {
       "get": {
         "tags": [
@@ -311,6 +367,7 @@
           "telegram"
         ],
         "summary": "Telegram Webhook",
+        "description": "Process Telegram text messages, voice notes and photos.",
         "operationId": "telegram_webhook_telegram_webhook_post",
         "requestBody": {
           "content": {
@@ -380,10 +437,32 @@
   },
   "components": {
     "schemas": {
+      "Body_image_api_v1_image_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_image_api_v1_image_post"
+      },
       "Body_voice_api_v1_voice_post": {
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -615,6 +694,54 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ImageOut": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "plumber",
+              "electrician",
+              "water_tanker",
+              "ac_repair",
+              "carpenter",
+              "house_cleaning",
+              "pest_control",
+              "appliance_repair",
+              "ro_service",
+              "painter",
+              "unknown"
+            ],
+            "title": "Service",
+            "description": "The home service required to fix the visible problem"
+          },
+          "problem": {
+            "type": "string",
+            "title": "Problem",
+            "description": "A short English summary of the visible problem"
+          },
+          "hazard": {
+            "type": "boolean",
+            "title": "Hazard",
+            "description": "Whether the image shows a safety hazard"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "description": "Confidence in the diagnosis, from 0 to 1"
+          }
+        },
+        "type": "object",
+        "required": [
+          "service",
+          "problem",
+          "hazard",
+          "confidence"
+        ],
+        "title": "ImageOut",
+        "description": "Response from the photo diagnosis endpoint."
       },
       "ProviderOut": {
         "properties": {

@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     # Rate limiting
     chat_rate_limit: str = "20/minute"
     voice_rate_limit: str = "10/minute"
+    image_rate_limit: str = "5/minute"
     providers_rate_limit: str = "60/minute"
 
     @property
