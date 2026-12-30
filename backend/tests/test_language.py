@@ -8,7 +8,6 @@ from app.agent.nodes.language import (
     detect_language,
     detect_language_node,
     llm_detect_language,
-    rule_based_detect_language_node,
 )
 
 
@@ -132,11 +131,15 @@ def test_node_falls_back_to_rules(monkeypatch: pytest.MonkeyPatch) -> None:
         ("te", "Morning"),
         ("te", "Plumber."),
         ("te", "Morning!"),
+        ("te", "Thanks"),
+        ("te", "Thank you"),
         ("hi", "Plumber"),
         ("hi", "Hyderabad"),
         ("hi", "Evening"),
         ("hi", "Plumber."),
         ("hi", "Morning!"),
+        ("hi", "Thanks"),
+        ("hi", "Thank you"),
     ],
 )
 def test_node_preserves_language_for_known_short_answers(
@@ -208,12 +211,16 @@ def test_script_detection_skips_llm(
         ("hi", "Hyderabad", "hi"),
     ],
 )
-def test_rule_based_node_preserves_language_for_city_only_reply(
+def test_node_preserves_language_for_city_only_reply(
     previous_language: str,
     city: str,
     expected: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    result = rule_based_detect_language_node(
+    llm = Mock(side_effect=AssertionError("LLM should not be called"))
+    monkeypatch.setattr(language_module, "llm_detect_language", llm)
+
+    result = detect_language_node(
         {
             "message": city,
             "language": previous_language,
@@ -221,6 +228,7 @@ def test_rule_based_node_preserves_language_for_city_only_reply(
     )
 
     assert result["language"] == expected
+    llm.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -233,15 +241,14 @@ def test_rule_based_node_preserves_language_for_city_only_reply(
         ("Please send a plumber", "en"),
     ],
 )
-def test_rule_based_node_detects_language_without_llm(
+def test_node_falls_back_to_rules_when_llm_unavailable(
     message: str,
     expected: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    llm = Mock(side_effect=AssertionError("LLM must not be called"))
+    llm = Mock(return_value=None)
     monkeypatch.setattr(language_module, "llm_detect_language", llm)
 
-    result = rule_based_detect_language_node({"message": message})
+    result = detect_language_node({"message": message})
 
     assert result["language"] == expected
-    llm.assert_not_called()

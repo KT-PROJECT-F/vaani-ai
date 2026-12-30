@@ -70,6 +70,19 @@ def test_devanagari_extraction() -> None:
     assert result.city == "Hyderabad"
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "विजयवाड़ा",
+        "विजयवाड़ा में प्लंबर चाहिए",
+    ],
+)
+def test_hindi_vijayawada_city_extraction(message: str) -> None:
+    result = rule_based_extract(message)
+
+    assert result.city == "Vijayawada"
+
+
 def test_romanized_mixed_extraction() -> None:
     result = rule_based_extract("Guntur lo plumber kavali")
 

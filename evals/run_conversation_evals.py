@@ -3,8 +3,10 @@
 import argparse
 import json
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, get_args
+from unittest.mock import patch
 
 BACKEND_PATH = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND_PATH))
@@ -13,10 +15,7 @@ from langgraph.checkpoint.memory import MemorySaver  # noqa: E402
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer  # noqa: E402
 
 from app.agent.graph import build_graph  # noqa: E402
-from app.agent.nodes.language import (  # noqa: E402
-    detect_language_node,
-    rule_based_detect_language_node,
-)
+from app.agent.nodes.language import detect_language_node  # noqa: E402
 from app.agent.schemas import Language, ServiceType  # noqa: E402
 from app.agent.state import AgentState, ProviderResult  # noqa: E402
 from app.llm.router import make_structured_extractor  # noqa: E402
@@ -122,7 +121,6 @@ def run_conversations(
 ) -> list[dict[str, Any]]:
     """Run each conversation with isolated in-memory checkpointing."""
     extractor = make_structured_extractor() if use_llm else None
-    language_node = detect_language_node if use_llm else rule_based_detect_language_node
 
     serializer = JsonPlusSerializer(
         allowed_msgpack_modules=[
@@ -134,40 +132,52 @@ def run_conversations(
         extractor=extractor,
         checkpointer=MemorySaver(serde=serializer),
         provider_searcher=empty_provider_searcher,
-        language_node=language_node,
+        language_node=detect_language_node,
     )
 
     results: list[dict[str, Any]] = []
 
-    for case in cases:
-        thread_id = f"conversation-eval-{case['id']}"
-        config = {"configurable": {"thread_id": thread_id}}
+    # Keep the production language node in both modes.
+    # Default mode disables only its external LLM language-detection call.
+    language_patch = (
+        nullcontext()
+        if use_llm
+        else patch(
+            "app.agent.nodes.language.llm_detect_language",
+            return_value=None,
+        )
+    )
 
-        for turn_number, turn in enumerate(case["turns"], start=1):
-            result = graph.invoke(
-                {"message": turn["message"]},
-                config=config,
-            )
-            state = AgentState(**result)
-            request = state.get("request")
+    with language_patch:
+        for case in cases:
+            thread_id = f"conversation-eval-{case['id']}"
+            config = {"configurable": {"thread_id": thread_id}}
 
-            actual = {
-                "service": request.service if request else "unknown",
-                "city": request.city if request else None,
-                "time_window": request.time_window if request else None,
-                "language": state.get("language"),
-            }
+            for turn_number, turn in enumerate(case["turns"], start=1):
+                result = graph.invoke(
+                    {"message": turn["message"]},
+                    config=config,
+                )
+                state = AgentState(**result)
+                request = state.get("request")
 
-            results.append(
-                {
-                    "conversation_id": case["id"],
-                    "conversation_language": case["language"],
-                    "turn_number": turn_number,
-                    "message": turn["message"],
-                    "expected": turn["expected"],
-                    "actual": actual,
+                actual = {
+                    "service": request.service if request else "unknown",
+                    "city": request.city if request else None,
+                    "time_window": request.time_window if request else None,
+                    "language": state.get("language"),
                 }
-            )
+
+                results.append(
+                    {
+                        "conversation_id": case["id"],
+                        "conversation_language": case["language"],
+                        "turn_number": turn_number,
+                        "message": turn["message"],
+                        "expected": turn["expected"],
+                        "actual": actual,
+                    }
+                )
 
     return results
 
