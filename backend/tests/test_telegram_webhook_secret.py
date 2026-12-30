@@ -28,6 +28,12 @@ def client() -> TestClient:
         ("development", "", None, 200),
         ("production", "", None, 403),
         ("production", "", SECRET, 403),
+        ("prod", "", None, 403),
+        ("staging", "", None, 403),
+        ("prodution", "", None, 403),
+        ("", "", None, 403),
+        ("staging", SECRET, SECRET, 200),
+        ("staging", SECRET, "wrong-secret", 403),
         ("development", SECRET, None, 403),
         ("development", SECRET, "wrong-secret", 403),
         ("development", SECRET, SECRET, 200),
@@ -181,3 +187,31 @@ def test_unauthorized_request_does_not_run_agent(
     agent.assert_not_called()
     session.assert_not_called()
     send_message.assert_not_awaited()
+
+
+def test_missing_secret_logs_warning(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    settings = get_settings().model_copy(
+        update={
+            "app_env": "production",
+            "telegram_webhook_secret": "",
+        },
+    )
+
+    monkeypatch.setattr(
+        telegram,
+        "get_settings",
+        lambda: settings,
+    )
+
+    with caplog.at_level("WARNING"):
+        response = client.post(
+            WEBHOOK_URL,
+            json={"update_id": 1},
+        )
+
+    assert response.status_code == 403
+    assert "TELEGRAM_WEBHOOK_SECRET is not configured" in caplog.text

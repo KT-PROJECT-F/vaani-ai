@@ -144,6 +144,9 @@ def test_http_failure_does_not_leak_secrets(
     assert SECRET not in caplog.text
     assert API_URL not in caplog.text
 
+    if failure == "http-status-error":
+        assert "HTTP status 500" in caplog.text
+
 
 @pytest.mark.parametrize(
     "payload",

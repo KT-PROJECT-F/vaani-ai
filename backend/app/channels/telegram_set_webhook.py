@@ -53,6 +53,13 @@ def set_webhook(url: str) -> bool:
         logger.error("Telegram setWebhook timed out")
         return False
 
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Telegram setWebhook failed with HTTP status %s",
+            exc.response.status_code,
+        )
+        return False
+
     except httpx.HTTPError:
         logger.error("Telegram setWebhook request failed")
         return False

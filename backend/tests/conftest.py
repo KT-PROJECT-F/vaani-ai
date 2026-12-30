@@ -8,6 +8,10 @@ os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
 os.environ["LANGFUSE_HOST"] = ""
 
+# Keep webhook tests independent of local environment configuration.
+os.environ["TELEGRAM_WEBHOOK_SECRET"] = ""
+os.environ["APP_ENV"] = "development"
+
 from collections.abc import AsyncIterator, Generator
 from unittest.mock import AsyncMock, Mock
 

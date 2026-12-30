@@ -439,9 +439,11 @@ def verify_webhook_secret(
     expected_secret = settings.telegram_webhook_secret
 
     if not expected_secret:
-        if settings.app_env == "production":
-            raise HTTPException(status_code=403, detail="Forbidden")
-        return
+        if settings.app_env == "development":
+            return
+
+        logger.warning("Telegram webhook rejected: TELEGRAM_WEBHOOK_SECRET is not configured")
+        raise HTTPException(status_code=403, detail="Forbidden")
 
     if not secret_token or not secrets.compare_digest(
         secret_token.encode("utf-8"),
@@ -453,6 +455,7 @@ def verify_webhook_secret(
 @router.post(
     "/webhook",
     dependencies=[Depends(verify_webhook_secret)],
+    responses={403: {"description": "Forbidden"}},
 )
 async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
     """Process Telegram text messages, voice notes and photos."""
