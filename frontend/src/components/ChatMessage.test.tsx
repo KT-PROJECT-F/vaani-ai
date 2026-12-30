@@ -1,6 +1,7 @@
+
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ImageDiagnosisResponse } from "../api/types";
+import type { ImageResponse } from "../api/types";
 import { ChatMessage, LOW_CONFIDENCE_HINT } from "./ChatMessage";
 
 afterEach(() => cleanup());
@@ -175,7 +176,7 @@ describe("ChatMessage language display", () => {
 });
 
 describe("ChatMessage photo diagnosis", () => {
-  const diagnosis: ImageDiagnosisResponse = {
+  const diagnosis: ImageResponse = {
     service: "plumber",
     problem: "Leaking water pipe",
     hazard: false,
@@ -183,7 +184,7 @@ describe("ChatMessage photo diagnosis", () => {
   };
 
   function renderDiagnosis(
-    result: ImageDiagnosisResponse,
+    result: ImageResponse,
     onQuickReply = vi.fn(),
   ) {
     render(
@@ -204,7 +205,9 @@ describe("ChatMessage photo diagnosis", () => {
   it("displays the diagnosed service and problem", () => {
     renderDiagnosis(diagnosis);
 
-    expect(screen.getByText(/plumber/i)).toBeInTheDocument();
+    expect(screen.getByText("Service:").parentElement).toHaveTextContent(
+      "Service: Plumber",
+    );
     expect(screen.getByText("Leaking water pipe")).toBeInTheDocument();
   });
 
@@ -214,13 +217,30 @@ describe("ChatMessage photo diagnosis", () => {
       hazard: true,
     });
 
-    expect(screen.getByText(/hazard|warning|danger|safety/i)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/safety warning/i);
   });
 
   it("does not show a hazard warning when hazard is false", () => {
     renderDiagnosis(diagnosis);
 
-    expect(screen.queryByText(/hazard|warning|danger/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("renders the hazard warning before the service and problem details", () => {
+    renderDiagnosis({
+      ...diagnosis,
+      hazard: true,
+    });
+
+    const warning = screen.getByRole("alert");
+    const service = screen.getByText("Service:").parentElement;
+
+    expect(service).not.toBeNull();
+
+    expect(
+      warning.compareDocumentPosition(service!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("sends diagnosis details when Find a provider is clicked", () => {
@@ -229,7 +249,24 @@ describe("ChatMessage photo diagnosis", () => {
     fireEvent.click(screen.getByRole("button", { name: /find a provider/i }));
 
     expect(onQuickReply).toHaveBeenCalledWith(
-      "I need a plumber for: Leaking water pipe. Please help me find a provider.",
+      "I need a Plumber for: Leaking water pipe. Please help me find a provider.",
+    );
+  });
+
+  it("uses a readable label for a two-word service", () => {
+    const onQuickReply = renderDiagnosis({
+      ...diagnosis,
+      service: "water_tanker",
+    });
+
+    expect(screen.getByText("Service:").parentElement).toHaveTextContent(
+      "Service: Water Tanker",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /find a provider/i }));
+
+    expect(onQuickReply).toHaveBeenCalledWith(
+      "I need a Water Tanker for: Leaking water pipe. Please help me find a provider.",
     );
   });
 

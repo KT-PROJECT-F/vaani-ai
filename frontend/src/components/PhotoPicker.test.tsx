@@ -151,10 +151,11 @@ describe("PhotoPicker", () => {
 
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test-preview");
   });
-
   it("does not submit when disabled", () => {
+    const onSubmit = vi.fn();
     render(<PhotoPicker onSubmit={onSubmit} disabled />);
 
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sending..." })).toBeDisabled();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
-});
+  });

@@ -1,4 +1,3 @@
-
 import type { ServiceRequest } from "../api/types";
 
 import {
@@ -14,7 +13,7 @@ interface QuickRepliesProps {
   disabled?: boolean;
 }
 
-const SERVICE_LABELS: Record<string, string> = {
+export const SERVICE_LABELS: Record<string, string> = {
   plumber: "Plumber",
   electrician: "Electrician",
   water_tanker: "Water Tanker",

@@ -21,8 +21,8 @@ const EXAMPLES = [
     text: "My kitchen sink is leaking badly and water is all over the floor. I need a plumber urgently this evening at Benz Circle, Vijayawada.",
   },
   {
-  language: "తెలుగు",
-  text: "మా ఇంట్లో కరెంట్ పోయింది, ఫ్యూజ్ ఎగిరిపోయింది. ఒక ఎలక్ట్రీషియన్‌ను గుంటూరుకు పంపండి, ఈరోజే కావాలి.",
+    language: "తెలుగు",
+    text: "మా ఇంట్లో కరెంట్ పోయింది, ఫ్యూజ్ ఎగిరిపోయింది. ఒక ఎలక్ట్రీషియన్‌ను గుంటూరుకు పంపండి, ఈరోజే కావాలి.",
   },
   {
     language: "Mix",

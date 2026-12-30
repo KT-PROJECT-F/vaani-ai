@@ -2,12 +2,12 @@
 import { useState } from "react";
 import type {
   ChatResponse,
-  ImageDiagnosisResponse,
+  ImageResponse,
 } from "../api/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ResultCard } from "./ResultCard";
-import { QuickReplies } from "./QuickReplies";
+import { QuickReplies, SERVICE_LABELS } from "./QuickReplies";
 
 export const LOW_CONFIDENCE_HINT =
   "Low speech confidence. Please check or edit this transcript.";
@@ -66,7 +66,7 @@ export type ChatMessageData =
   | {
       id: number;
       role: "assistant";
-      diagnosis: ImageDiagnosisResponse;
+      diagnosis: ImageResponse;
     };
 
 export type NewChatMessage =
@@ -88,7 +88,7 @@ export type NewChatMessage =
     }
   | {
       role: "assistant";
-      diagnosis: ImageDiagnosisResponse;
+      diagnosis: ImageResponse;
     };
 
 interface ChatMessageProps {
@@ -114,24 +114,16 @@ export function ChatMessage({
       const { service, problem, hazard } = message.diagnosis;
       const knownService = isKnownService(service);
 
+      const serviceLabel = knownService
+        ? SERVICE_LABELS[service.trim().toLowerCase()] ?? service
+        : "Unable to identify";
+
       return (
         <div className="flex w-full justify-start">
           <div className="w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <h3 className="font-semibold text-slate-900">
               Photo diagnosis
             </h3>
-
-            <div className="mt-3 space-y-2 text-sm text-slate-700">
-              <p>
-                <span className="font-semibold">Service: </span>
-                {knownService ? service : "Unable to identify"}
-              </p>
-
-              <p>
-                <span className="font-semibold">Problem: </span>
-                {problem?.trim() || "Unable to identify the problem"}
-              </p>
-            </div>
 
             {hazard && (
               <p
@@ -143,13 +135,25 @@ export function ChatMessage({
               </p>
             )}
 
+            <div className="mt-3 space-y-2 text-sm text-slate-700">
+              <p>
+                <span className="font-semibold">Service: </span>
+                {serviceLabel}
+              </p>
+
+              <p>
+                <span className="font-semibold">Problem: </span>
+                {problem?.trim() || "Unable to identify the problem"}
+              </p>
+            </div>
+
             {knownService && (
               <Button
                 type="button"
                 disabled={disabled}
                 onClick={() =>
                   onQuickReply(
-                    `I need a ${service} for: ${problem}. Please help me find a provider.`,
+                    `I need a ${serviceLabel} for: ${problem}. Please help me find a provider.`,
                   )
                 }
                 className="mt-4 w-full rounded-xl"

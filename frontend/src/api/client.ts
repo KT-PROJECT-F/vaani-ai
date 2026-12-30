@@ -4,7 +4,7 @@ import type {
   ChatRequest,
   ChatResponse,
   CreateBookingRequest,
-  ImageDiagnosisResponse,
+  ImageResponse,
   Provider,
   ProviderSlot,
   VoiceResponse,
@@ -81,7 +81,7 @@ export async function sendVoice(
 export async function sendImage(
   file: File,
   note: string,
-): Promise<ImageDiagnosisResponse> {
+): Promise<ImageResponse> {
   const form = new FormData();
   form.append("file", file);
 
@@ -91,10 +91,7 @@ export async function sendImage(
     form.append("note", trimmedNote);
   }
 
-  const { data } = await api.post<ImageDiagnosisResponse>(
-    "/image",
-    form,
-  );
+  const { data } = await api.post<ImageResponse>("/image", form);
 
   return data;
 }
