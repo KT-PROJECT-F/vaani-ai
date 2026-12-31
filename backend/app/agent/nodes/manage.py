@@ -114,6 +114,8 @@ STATUS_KEYWORDS = [
     "when",
     "details",
     "confirmation",
+    "confirmed",
+    "latest",
     "update",
     "స్థితి",
     "ఎక్కడ",

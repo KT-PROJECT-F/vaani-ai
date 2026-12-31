@@ -1,5 +1,5 @@
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 from unittest.mock import Mock
@@ -46,11 +46,17 @@ def test_route_after_intent_missing() -> None:
     assert route_after_intent({}) == "extract_details"
 
 
-def test_route_after_intent_sends_booking_status_to_lookup() -> None:
-    assert (
-        route_after_intent({"message": "Check my booking status", "intent": "service_request"})
-        == "booking_status"
-    )
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Check my booking status",
+        "Where is my booking?",
+        "Is my booking confirmed?",
+        "Show my latest booking",
+    ],
+)
+def test_route_after_intent_sends_booking_status_to_lookup(message: str) -> None:
+    assert route_after_intent({"message": message, "intent": "service_request"}) == "booking_status"
 
 
 def test_graph_returns_booking_status_from_injected_lookup(
@@ -65,7 +71,7 @@ def test_graph_returns_booking_status_from_injected_lookup(
         return {
             "provider_name": "Asha Services",
             "service_name": "Plumbing",
-            "slot_start": datetime(2026, 12, 31, 10, 0),
+            "slot_start": datetime(2026, 12, 31, 10, 0, tzinfo=UTC),
             "status": "confirmed",
         }
 
@@ -75,7 +81,7 @@ def test_graph_returns_booking_status_from_injected_lookup(
 
     assert result["reply"] == (
         "Your latest booking: Service: Plumbing. Provider: Asha Services. "
-        "Slot: Thu, 31 Dec 2026 at 10:00 AM IST. Status: confirmed."
+        "Slot: Thu, 31 Dec 2026 at 03:30 PM IST. Status: confirmed."
     )
     assert lookup_calls == [session_id]
 
@@ -887,7 +893,7 @@ def test_booking_status_does_not_modify_existing_service_request(
         return {
             "provider_name": "Asha Services",
             "service_name": "Plumbing",
-            "slot_start": datetime(2026, 12, 31, 10, 0),
+            "slot_start": datetime(2026, 12, 31, 10, 0, tzinfo=UTC),
             "status": "confirmed",
         }
 

@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TypedDict
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -65,9 +65,9 @@ def default_booking_lookup(session_id: UUID) -> BookingStatus | None:
 def _format_slot(slot_start: datetime) -> str:
     """Format a booking slot in Indian Standard Time."""
     if slot_start.tzinfo is None:
-        slot_start = slot_start.replace(tzinfo=IST)
-    else:
-        slot_start = slot_start.astimezone(IST)
+        slot_start = slot_start.replace(tzinfo=UTC)
+
+    slot_start = slot_start.astimezone(IST)
 
     return slot_start.strftime("%a, %d %b %Y at %I:%M %p IST")
 

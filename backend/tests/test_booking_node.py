@@ -241,7 +241,7 @@ def test_booking_status_node_responds_in_detected_language(
     booking: BookingStatus = {
         "provider_name": "Test Plumber",
         "service_name": "Plumbing",
-        "slot_start": datetime(2026, 12, 31, 10, 0),
+        "slot_start": datetime(2026, 12, 31, 10, 0, tzinfo=UTC),
         "status": "confirmed",
     }
 
@@ -254,3 +254,4 @@ def test_booking_status_node_responds_in_detected_language(
     )
 
     assert expected in result["reply"]
+    assert "Thu, 31 Dec 2026 at 03:30 PM IST" in result["reply"]
