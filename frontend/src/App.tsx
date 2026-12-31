@@ -188,7 +188,7 @@ export default function App() {
   }
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-2xl flex-col overflow-hidden px-4">
+    <main className="mx-auto flex h-[calc(100dvh-3.5rem)] w-full max-w-2xl flex-col overflow-hidden px-4">
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 py-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">
