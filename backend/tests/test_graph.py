@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 from unittest.mock import Mock
@@ -13,6 +14,7 @@ from langgraph.checkpoint.memory import MemorySaver
 import app.agent.graph as graph_module
 from app.agent.graph import build_graph, route_after_intent, run_agent
 from app.agent.nodes import language as language_module
+from app.agent.nodes.booking import BookingStatus
 from app.agent.nodes.clarify import clarify_question
 from app.agent.schemas import ServiceRequest
 from app.agent.state import Intent, ProviderResult
@@ -42,6 +44,46 @@ def test_route_after_intent(intent: Intent, expected: str) -> None:
 
 def test_route_after_intent_missing() -> None:
     assert route_after_intent({}) == "extract_details"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Check my booking status",
+        "Where is my booking?",
+        "Is my booking confirmed?",
+        "Show my latest booking",
+    ],
+)
+def test_route_after_intent_sends_booking_status_to_lookup(message: str) -> None:
+    assert route_after_intent({"message": message, "intent": "service_request"}) == "booking_status"
+
+
+def test_graph_returns_booking_status_from_injected_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(language_module, "llm_detect_language", lambda text: "en")
+    session_id = UUID("12345678-1234-5678-1234-567812345678")
+    lookup_calls: list[UUID] = []
+
+    def booking_lookup(lookup_session_id: UUID) -> BookingStatus:
+        lookup_calls.append(lookup_session_id)
+        return {
+            "provider_name": "Asha Services",
+            "service_name": "Plumbing",
+            "slot_start": datetime(2026, 12, 31, 10, 0, tzinfo=UTC),
+            "status": "confirmed",
+        }
+
+    result = build_graph(booking_lookup=booking_lookup).invoke(
+        {"message": "Check my booking status", "session_id": session_id}
+    )
+
+    assert result["reply"] == (
+        "Your latest booking: Service: Plumbing. Provider: Asha Services. "
+        "Slot: Thu, 31 Dec 2026 at 03:30 PM IST. Status: confirmed."
+    )
+    assert lookup_calls == [session_id]
 
 
 def test_graph_with_rule_based_extractor() -> None:
@@ -264,14 +306,14 @@ def test_run_agent_uses_session_id_as_thread_id(
 
     class RecordingGraph:
         def __init__(self) -> None:
-            self.input: dict[str, str] | None = None
+            self.input: dict[str, object] | None = None
             self.config: dict[str, object] | None = None
 
         def invoke(
             self,
-            input: dict[str, str],
+            input: dict[str, object],
             config: dict[str, object] | None = None,
-        ) -> dict[str, str]:
+        ) -> dict[str, object]:
             self.input = input
             self.config = config
             return {"reply": "recorded"}
@@ -288,7 +330,7 @@ def test_run_agent_uses_session_id_as_thread_id(
     result = run_agent("Hello", session_id)
 
     assert result["reply"] == "recorded"
-    assert recording_graph.input == {"message": "Hello"}
+    assert recording_graph.input == {"message": "Hello", "session_id": session_id}
     assert recording_graph.config == {"configurable": {"thread_id": str(session_id)}}
 
 
@@ -343,14 +385,14 @@ def test_run_agent_without_session_uses_stateless_graph(
 
     class RecordingGraph:
         def __init__(self) -> None:
-            self.input: dict[str, str] | None = None
+            self.input: dict[str, object] | None = None
             self.config: dict[str, object] | None = None
 
         def invoke(
             self,
-            input: dict[str, str],
+            input: dict[str, object],
             config: dict[str, object] | None = None,
-        ) -> dict[str, str]:
+        ) -> dict[str, object]:
             self.input = input
             self.config = config
             return {"reply": "stateless"}
@@ -375,7 +417,7 @@ def test_run_agent_without_session_uses_stateless_graph(
     result = run_agent("Hello")
 
     assert result["reply"] == "stateless"
-    assert recording_graph.input == {"message": "Hello"}
+    assert recording_graph.input == {"message": "Hello", "session_id": None}
     assert recording_graph.config is None
 
 
@@ -820,3 +862,69 @@ def test_checkpointed_session_clears_previous_provider_results() -> None:
     assert second["providers"] == []
     assert second["provider_search_status"] is None
     assert second["intent"] == "greeting"
+
+
+def test_booking_status_does_not_modify_existing_service_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        language_module,
+        "llm_detect_language",
+        lambda text: "en",
+    )
+
+    session_id = UUID("12345678-1234-5678-1234-567812345678")
+    extractor_calls: list[str] = []
+    lookup_calls: list[UUID] = []
+
+    def fake_extractor(text: str) -> ServiceRequest:
+        extractor_calls.append(text)
+        return ServiceRequest(
+            service="plumber",
+            problem="Leaking kitchen tap",
+            urgency="today",
+            city="Guntur",
+            area="Brodipet",
+            time_window="evening",
+        )
+
+    def booking_lookup(lookup_session_id: UUID) -> BookingStatus:
+        lookup_calls.append(lookup_session_id)
+        return {
+            "provider_name": "Asha Services",
+            "service_name": "Plumbing",
+            "slot_start": datetime(2026, 12, 31, 10, 0, tzinfo=UTC),
+            "status": "confirmed",
+        }
+
+    graph = build_graph(
+        extractor=fake_extractor,
+        checkpointer=MemorySaver(),
+        provider_searcher=empty_provider_searcher,
+        booking_lookup=booking_lookup,
+    )
+
+    config: RunnableConfig = {"configurable": {"thread_id": str(session_id)}}
+
+    first_result = graph.invoke(
+        {
+            "message": "I need a plumber in Guntur",
+            "session_id": session_id,
+        },
+        config=config,
+    )
+
+    original_request = first_result["request"]
+
+    second_result = graph.invoke(
+        {
+            "message": "What is my booking status?",
+            "session_id": session_id,
+        },
+        config=config,
+    )
+
+    assert second_result["reply"].startswith("Your latest booking")
+    assert second_result["request"] == original_request
+    assert extractor_calls == ["I need a plumber in Guntur"]
+    assert lookup_calls == [session_id]

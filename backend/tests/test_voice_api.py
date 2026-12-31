@@ -58,6 +58,7 @@ def test_voice_creates_session(
 
     assert response.status_code == 200
     session_id = UUID(response.json()["session_id"])
+    mock_agent.assert_called_once_with("Need an electrician in Guntur", session_id)
 
     with db_session_factory() as db:
         chat_session = db.get(ChatSession, session_id)
@@ -100,6 +101,7 @@ def test_voice_reuses_session_and_updates_last_seen(
 
     assert response.status_code == 200
     assert response.json()["session_id"] == str(session_id)
+    mock_agent.assert_called_once_with("Need an electrician in Guntur", session_id)
 
     with db_session_factory() as db:
         chat_session = db.get(ChatSession, session_id)

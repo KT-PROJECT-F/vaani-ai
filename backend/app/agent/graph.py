@@ -19,9 +19,11 @@ from psycopg import Connection
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from app.agent.nodes.booking import BookingLookup, booking_status_node
 from app.agent.nodes.extract import Extractor, extract_details_node
 from app.agent.nodes.intent import classify_intent_node
 from app.agent.nodes.language import detect_language_node
+from app.agent.nodes.manage import detect_booking_action
 from app.agent.nodes.respond import respond_node
 from app.agent.nodes.safety import safety_check_node
 from app.agent.nodes.search import ProviderSearcher, find_providers_node
@@ -75,8 +77,11 @@ def merge_service_requests(
 
 def route_after_intent(
     state: AgentState,
-) -> Literal["respond", "extract_details"]:
-    """Choose the next node based on the classified intent."""
+) -> Literal["respond", "extract_details", "booking_status"]:
+    """Choose the next node based on intent and booking-management action."""
+    if detect_booking_action(state.get("message", "")) == "status":
+        return "booking_status"
+
     if state.get("intent") in ("greeting", "thanks"):
         return "respond"
 
@@ -88,6 +93,7 @@ def build_graph(
     extractor: Extractor | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
     provider_searcher: ProviderSearcher | None = None,
+    booking_lookup: BookingLookup | None = None,
 ) -> CompiledStateGraph:
     """Build and compile the agent graph."""
 
@@ -121,6 +127,10 @@ def build_graph(
         lambda state: find_providers_node(state, provider_searcher),
     )
     graph.add_node("respond", respond_node)
+    graph.add_node(
+        "booking_status",
+        lambda state: booking_status_node(state, booking_lookup),
+    )
 
     graph.add_edge(START, "reset_turn")
     graph.add_edge("reset_turn", "detect_language")
@@ -132,6 +142,7 @@ def build_graph(
         {
             "respond": "respond",
             "extract_details": "extract_details",
+            "booking_status": "booking_status",
         },
     )
 
@@ -139,6 +150,7 @@ def build_graph(
     graph.add_edge("safety_check", "find_providers")
     graph.add_edge("find_providers", "respond")
     graph.add_edge("respond", END)
+    graph.add_edge("booking_status", END)
 
     # Checkpointing is optional for stateless calls and tests.
     return graph.compile(checkpointer=checkpointer)
@@ -218,12 +230,12 @@ def run_agent(
 
         if session_id is None:
             result = get_stateless_agent().invoke(
-                {"message": message},
+                {"message": message, "session_id": session_id},
                 config=config or None,
             )
         else:
             result = get_agent().invoke(
-                {"message": message},
+                {"message": message, "session_id": session_id},
                 config=config,
             )
 

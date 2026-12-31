@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -30,7 +31,8 @@ def test_chat_creates_new_session(
     db_session_factory: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("app.api.v1.chat.run_agent", mock_run_agent)
+    run_agent_mock = Mock(side_effect=mock_run_agent)
+    monkeypatch.setattr("app.api.v1.chat.run_agent", run_agent_mock)
 
     response = client.post(
         "/api/v1/chat",
@@ -39,6 +41,7 @@ def test_chat_creates_new_session(
 
     assert response.status_code == 200
     session_id = UUID(response.json()["session_id"])
+    run_agent_mock.assert_called_once_with("Need an electrician in Guntur", session_id)
 
     with db_session_factory() as db:
         chat_session = db.get(ChatSession, session_id)
@@ -54,7 +57,8 @@ def test_chat_reuses_existing_session(
     db_session_factory: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("app.api.v1.chat.run_agent", mock_run_agent)
+    run_agent_mock = Mock(side_effect=mock_run_agent)
+    monkeypatch.setattr("app.api.v1.chat.run_agent", run_agent_mock)
 
     session_id = uuid4()
     original_last_seen = datetime(2020, 1, 1, tzinfo=UTC)
@@ -80,6 +84,7 @@ def test_chat_reuses_existing_session(
 
     assert response.status_code == 200
     assert response.json()["session_id"] == str(session_id)
+    run_agent_mock.assert_called_once_with("Need an electrician in Guntur", session_id)
 
     with db_session_factory() as db:
         chat_session = db.get(ChatSession, session_id)

@@ -1,4 +1,5 @@
 from typing import Literal, TypedDict
+from uuid import UUID
 
 from app.agent.schemas import Language, ServiceRequest
 
@@ -16,6 +17,7 @@ class ProviderResult(TypedDict):
 
 class AgentState(TypedDict, total=False):
     message: str
+    session_id: UUID | None
     language: Language
     intent: Intent
     request: ServiceRequest
