@@ -1,11 +1,12 @@
 """Telegram channel webhook for text messages, voice notes and photos."""
 
 import logging
+import secrets
 from typing import Any
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Header, HTTPException
 from psycopg import Error as PostgresError
 from psycopg_pool import PoolTimeout
 from starlette.concurrency import run_in_threadpool
@@ -427,7 +428,35 @@ async def _handle_photo(
     )
 
 
-@router.post("/webhook")
+def verify_webhook_secret(
+    secret_token: str | None = Header(
+        default=None,
+        alias="X-Telegram-Bot-Api-Secret-Token",
+    ),
+) -> None:
+    """Reject unauthorized Telegram webhook requests."""
+    settings = get_settings()
+    expected_secret = settings.telegram_webhook_secret
+
+    if not expected_secret:
+        if settings.app_env == "development":
+            return
+
+        logger.warning("Telegram webhook rejected: TELEGRAM_WEBHOOK_SECRET is not configured")
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    if not secret_token or not secrets.compare_digest(
+        secret_token.encode("utf-8"),
+        expected_secret.encode("utf-8"),
+    ):
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+
+@router.post(
+    "/webhook",
+    dependencies=[Depends(verify_webhook_secret)],
+    responses={403: {"description": "Forbidden"}},
+)
 async def telegram_webhook(update: dict[str, Any]) -> dict[str, bool]:
     """Process Telegram text messages, voice notes and photos."""
     message = update.get("message")

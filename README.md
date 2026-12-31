@@ -144,3 +144,46 @@ using the same bot token. Starting polling removes the existing webhook.
 cd backend
 python -m pytest tests/test_telegram_polling.py -v
 ```
+
+## Telegram bot — Webhook mode
+
+Use webhook mode when the backend is deployed with a public HTTPS URL.
+
+### Setup
+
+1. Set `TELEGRAM_BOT_TOKEN` in the project `.env` file.
+2. Generate a secure webhook secret:
+
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+
+3. Set `TELEGRAM_WEBHOOK_SECRET` to the generated value in `.env`.
+4. Set `APP_ENV=production` for production deployments.
+5. Start the backend and ensure its public HTTPS URL is reachable.
+
+### Register the webhook
+
+```bash
+cd backend
+python -m app.channels.telegram_set_webhook https://your-domain.com/telegram/webhook
+```
+
+Telegram sends the configured secret in the
+`X-Telegram-Bot-Api-Secret-Token` header.
+
+### Authentication behavior
+
+- Missing or incorrect headers return HTTP 403 when a secret is configured.
+- Without a configured secret, requests are accepted only when
+  `APP_ENV=development`.
+- Production and all other environments reject requests with HTTP 403
+  if the secret is missing.
+- Unauthorized requests are rejected before the agent runs.
+- Bot tokens and webhook secrets are not logged.
+
+Never commit bot tokens, webhook secrets or `.env` files.
+
+Long polling does not require the webhook authentication header.
+Do not run webhook mode and long polling simultaneously with the
+same bot token.

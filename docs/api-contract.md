@@ -720,11 +720,62 @@ Example response:
 }
 ```
 
-## Other endpoints
+## Telegram webhook
 
-| Method | Path | Status |
+### POST `/telegram/webhook`
+
+Receives Telegram bot updates and processes supported messages
+through the existing Telegram message handler.
+
+### Authentication
+
+| Header | Type | Required |
 |---|---|---|
-| POST | `/telegram/webhook` | Stub (week 6) |
+| `X-Telegram-Bot-Api-Secret-Token` | string | Yes, when `TELEGRAM_WEBHOOK_SECRET` is configured |
+
+The header is validated against `TELEGRAM_WEBHOOK_SECRET`
+using a constant-time comparison.
+
+| Environment | Secret configured | Header | HTTP status |
+|---|---|---|---|
+| Any | Yes | Correct | 200 |
+| Any | Yes | Missing or incorrect | 403 |
+| development | No | Not required | 200 |
+| Any other environment | No | Any | 403 |
+
+Unauthorized requests are rejected before the agent runs.
+
+### Request body
+
+A JSON object containing a Telegram update.
+
+### Success response — HTTP 200
+
+```json
+{
+  "ok": true
+}
+```
+
+### Error responses
+
+| Status | Description |
+|---|---|
+| 403 | Missing or incorrect secret, or secret not configured outside development |
+| 422 | Request validation failed |
+
+Example HTTP 403 response:
+
+```json
+{
+  "detail": "Forbidden"
+}
+```
+
+### Long polling compatibility
+
+Long polling invokes the Telegram message handler directly
+and does not require the HTTP authentication header.
 
 ## Planned endpoints
 

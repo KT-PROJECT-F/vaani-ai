@@ -369,17 +369,35 @@
         "summary": "Telegram Webhook",
         "description": "Process Telegram text messages, voice notes and photos.",
         "operationId": "telegram_webhook_telegram_webhook_post",
+        "parameters": [
+          {
+            "name": "X-Telegram-Bot-Api-Secret-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Telegram-Bot-Api-Secret-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
                 "type": "object",
+                "additionalProperties": true,
                 "title": "Update"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -387,14 +405,17 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "object",
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "type": "object",
                   "title": "Response Telegram Webhook Telegram Webhook Post"
                 }
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "422": {
             "description": "Validation Error",
