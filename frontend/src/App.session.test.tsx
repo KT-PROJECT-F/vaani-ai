@@ -7,7 +7,10 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatResponse, VoiceResponse } from "./api/types";
+import type {
+  ChatResponse,
+  VoiceResponse,
+} from "./api/types";
 import { sendChat, sendVoice } from "./api/client";
 import App from "./App";
 
@@ -18,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./api/client", () => ({
   sendChat: vi.fn(),
   sendVoice: vi.fn(),
+  sendImage: vi.fn(),
 }));
 
 vi.mock("./hooks/useRecorder", () => ({
@@ -45,9 +49,10 @@ vi.mock("./components/ChatList", () => ({
   }) => (
     <div data-testid="chat-messages">
       {messages.map((message) => (
-        <p key={message.id}>
-          {message.text ?? message.result?.reply}
-        </p>
+        <div key={message.id}>
+          {message.text && <p>{message.text}</p>}
+          {message.result?.reply && <p>{message.result.reply}</p>}
+        </div>
       ))}
     </div>
   ),
@@ -127,6 +132,7 @@ describe("App voice and text session sharing", () => {
     renderApp();
 
     const firstAudio = await sendRecording();
+
     await screen.findByText("My tap is leaking");
 
     expect(sendVoice).toHaveBeenNthCalledWith(1, firstAudio, null);
@@ -148,6 +154,7 @@ describe("App voice and text session sharing", () => {
     vi.mocked(sendVoice).mockResolvedValueOnce(
       voiceResponse("voice-session"),
     );
+
     vi.mocked(sendChat).mockResolvedValueOnce(
       chatResponse("voice-session"),
     );
@@ -155,11 +162,14 @@ describe("App voice and text session sharing", () => {
     renderApp();
 
     await sendRecording();
+
     await screen.findByText("My tap is leaking");
+
     await sendText("I also need a plumber");
 
     await waitFor(() => {
       expect(sendChat).toHaveBeenCalledTimes(1);
+
       expect(vi.mocked(sendChat).mock.calls[0][0]).toEqual({
         message: "I also need a plumber",
         session_id: "voice-session",
@@ -171,6 +181,7 @@ describe("App voice and text session sharing", () => {
     vi.mocked(sendChat).mockResolvedValueOnce(
       chatResponse("text-session"),
     );
+
     vi.mocked(sendVoice).mockResolvedValueOnce(
       voiceResponse("voice-session"),
     );
@@ -178,6 +189,7 @@ describe("App voice and text session sharing", () => {
     renderApp();
 
     await sendText("I need a plumber");
+
     await screen.findByText("How can I help?");
 
     const audio = await sendRecording();
@@ -214,6 +226,7 @@ describe("App voice and text session sharing", () => {
     renderApp();
 
     await sendText("I need a plumber");
+
     await screen.findByText("How can I help?");
 
     const firstAudio = await sendRecording();

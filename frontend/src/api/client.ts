@@ -4,6 +4,7 @@ import type {
   ChatRequest,
   ChatResponse,
   CreateBookingRequest,
+  ImageResponse,
   Provider,
   ProviderSlot,
   VoiceResponse,
@@ -75,6 +76,24 @@ export async function sendVoice(
 
     throw error;
   }
+}
+
+export async function sendImage(
+  file: File,
+  note: string,
+): Promise<ImageResponse> {
+  const form = new FormData();
+  form.append("file", file);
+
+  const trimmedNote = note.trim();
+
+  if (trimmedNote) {
+    form.append("note", trimmedNote);
+  }
+
+  const { data } = await api.post<ImageResponse>("/image", form);
+
+  return data;
 }
 
 export async function getProviders(

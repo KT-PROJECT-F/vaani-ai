@@ -1,16 +1,19 @@
+
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChatList } from "./components/ChatList";
 import { ErrorAlert } from "./components/ErrorAlert";
+import { PhotoPicker } from "./components/PhotoPicker";
 import type {
   ChatMessageData,
   NewChatMessage,
 } from "./components/ChatMessage";
-import { getErrorMessage } from "./api/errors";
+import { getErrorMessage, getPhotoErrorMessage } from "./api/errors";
 import { useRecorder } from "./hooks/useRecorder";
 import { useSendChat } from "./hooks/useSendChat";
 import { useSendVoice } from "./hooks/useSendVoice";
+import { useSendPhoto } from "./hooks/useSendPhoto";
 
 const EXAMPLES = [
   {
@@ -18,8 +21,8 @@ const EXAMPLES = [
     text: "My kitchen sink is leaking badly and water is all over the floor. I need a plumber urgently this evening at Benz Circle, Vijayawada.",
   },
   {
-    language: "తె",
-    text: "మా ఇంట్లో కరెంట్ పోయింది, ఫ్యూజ్ ఎగిరిపోయింది. ఒక ఎలక్ట్రీషియన్‌ని గుంటూరుకి పంపండి, ఈరోజే కావాలి.",
+    language: "తెలుగు",
+    text: "మా ఇంట్లో కరెంట్ పోయింది, ఫ్యూజ్ ఎగిరిపోయింది. ఒక ఎలక్ట్రీషియన్‌ను గుంటూరుకు పంపండి, ఈరోజే కావాలి.",
   },
   {
     language: "Mix",
@@ -32,15 +35,52 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessageData[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPhotoPicker, setShowPhotoPicker] = useState(false);
 
   // Shared session ID for both voice and text requests.
   const sessionIdRef = useRef<string | null>(null);
 
+  // Used to ignore responses from cleared or outdated requests.
   const requestId = useRef(0);
   const messageId = useRef(0);
 
   const chatMutation = useSendChat();
   const voiceMutation = useSendVoice();
+  const photoMutation = useSendPhoto();
+
+  function addMessage(message: NewChatMessage) {
+    const id = ++messageId.current;
+
+    setMessages((previousMessages) => [
+      ...previousMessages,
+      {
+        ...message,
+        id,
+      },
+    ]);
+  }
+
+  async function run(
+    task: (currentRequestId: number) => Promise<void>,
+    getMessage: (error: unknown) => string = getErrorMessage,
+  ) {
+    const currentRequestId = ++requestId.current;
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      await task(currentRequestId);
+    } catch (e) {
+      if (requestId.current === currentRequestId) {
+        setError(getMessage(e));
+      }
+    } finally {
+      if (requestId.current === currentRequestId) {
+        setLoading(false);
+      }
+    }
+  }
 
   const recorder = useRecorder((audio) => {
     void run(async (currentRequestId) => {
@@ -49,7 +89,6 @@ export default function App() {
         sessionId: sessionIdRef.current,
       });
 
-      // Ignore responses belonging to a cleared or outdated conversation.
       if (requestId.current !== currentRequestId) return;
 
       sessionIdRef.current = response.session_id;
@@ -76,22 +115,13 @@ export default function App() {
   });
 
   const hasContent =
-    text.length > 0 || messages.length > 0 || error !== null;
-
-  function addMessage(message: NewChatMessage) {
-    const id = ++messageId.current;
-
-    setMessages((previousMessages) => [
-      ...previousMessages,
-      {
-        ...message,
-        id,
-      },
-    ]);
-  }
+    text.length > 0 ||
+    messages.length > 0 ||
+    error !== null ||
+    showPhotoPicker;
 
   function handleClear() {
-    // Invalidate pending responses before clearing the session.
+    // Invalidate pending requests before clearing the conversation.
     requestId.current += 1;
 
     sessionIdRef.current = null;
@@ -100,27 +130,7 @@ export default function App() {
     setMessages([]);
     setError(null);
     setLoading(false);
-  }
-
-  async function run(
-    task: (currentRequestId: number) => Promise<void>,
-  ) {
-    const currentRequestId = ++requestId.current;
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      await task(currentRequestId);
-    } catch (e) {
-      if (requestId.current === currentRequestId) {
-        setError(getErrorMessage(e));
-      }
-    } finally {
-      if (requestId.current === currentRequestId) {
-        setLoading(false);
-      }
-    }
+    setShowPhotoPicker(false);
   }
 
   function submitText(message: string) {
@@ -153,6 +163,38 @@ export default function App() {
         result: response,
       });
     });
+  }
+
+  function handlePhotoSubmit(file: File, note: string) {
+    if (loading) return;
+
+    setShowPhotoPicker(false);
+
+    addMessage({
+      role: "user",
+      text: note
+        ? `Photo submitted for diagnosis. Note: ${note}`
+        : "Photo submitted for diagnosis.",
+      source: "text",
+    });
+
+    void run(
+      async (currentRequestId) => {
+        const diagnosis = await photoMutation.mutateAsync({
+          file,
+          note,
+        });
+
+        // Do not restore a diagnosis after the user clears the chat.
+        if (requestId.current !== currentRequestId) return;
+
+        addMessage({
+          role: "assistant",
+          diagnosis,
+        });
+      },
+      getPhotoErrorMessage,
+    );
   }
 
   async function toggleMic() {
@@ -236,14 +278,14 @@ export default function App() {
                   aria-label={
                     language === "EN"
                       ? "English"
-                      : language === "తె"
+                      : language === "తెలుగు"
                         ? "Telugu"
                         : "Mixed language"
                   }
                   title={
                     language === "EN"
                       ? "English"
-                      : language === "తె"
+                      : language === "తెలుగు"
                         ? "Telugu"
                         : "Mixed language"
                   }
@@ -269,6 +311,15 @@ export default function App() {
           </div>
         )}
 
+        {showPhotoPicker && (
+          <div className="mb-3">
+            <PhotoPicker
+              onSubmit={handlePhotoSubmit}
+              disabled={loading}
+            />
+          </div>
+        )}
+
         <form
           className="flex gap-2"
           onSubmit={(e) => {
@@ -290,6 +341,16 @@ export default function App() {
             }
           >
             {recorder.recording ? "Stop" : "Speak"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading}
+            onClick={() => setShowPhotoPicker((previous) => !previous)}
+            className="shrink-0 rounded-xl border border-slate-300 px-3"
+          >
+            Photo
           </Button>
 
           {recorder.recording && (

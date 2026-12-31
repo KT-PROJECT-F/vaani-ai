@@ -71,3 +71,41 @@ export function getErrorMessage(error: unknown): string {
 
   return ERROR_MESSAGES.generic;
 }
+
+const PHOTO_ERROR_MESSAGES = {
+  network:
+    "Cannot reach Vaani. Check your internet connection and try uploading again.",
+  tooLarge:
+    "This photo is too large. Please choose a smaller image.",
+  unsupported:
+    "This image format is not supported. Please use JPG, PNG or WebP.",
+  rateLimit:
+    "Too many photo requests. Please wait a minute and try again.",
+  unavailable:
+    "Photo diagnosis is temporarily unavailable. Please try again later.",
+  generic:
+    "Unable to analyse this photo. Please try again.",
+};
+
+export function getPhotoErrorMessage(error: unknown): string {
+  if (!axios.isAxiosError<unknown>(error)) {
+    return PHOTO_ERROR_MESSAGES.generic;
+  }
+
+  if (
+    error.code === "ERR_NETWORK" ||
+    error.code === "ECONNABORTED" ||
+    error.code === "ETIMEDOUT"
+  ) {
+    return PHOTO_ERROR_MESSAGES.network;
+  }
+
+  const status = error.response?.status;
+
+  if (status === 413) return PHOTO_ERROR_MESSAGES.tooLarge;
+  if (status === 415) return PHOTO_ERROR_MESSAGES.unsupported;
+  if (status === 429) return PHOTO_ERROR_MESSAGES.rateLimit;
+  if (status === 503) return PHOTO_ERROR_MESSAGES.unavailable;
+
+  return getErrorMessage(error);
+}
