@@ -131,11 +131,18 @@ def test_node_falls_back_to_rules(monkeypatch: pytest.MonkeyPatch) -> None:
         ("te", "Morning"),
         ("te", "Plumber."),
         ("te", "Morning!"),
+        ("te", "Thanks"),
+        ("te", "Thank you"),
         ("hi", "Plumber"),
         ("hi", "Hyderabad"),
         ("hi", "Evening"),
         ("hi", "Plumber."),
         ("hi", "Morning!"),
+        ("hi", "Thanks"),
+        ("hi", "Thank you"),
+        ("mixed", "Morning"),
+        ("mixed", "Thanks"),
+        ("en", "Morning"),
     ],
 )
 def test_node_preserves_language_for_known_short_answers(
@@ -198,3 +205,53 @@ def test_script_detection_skips_llm(
 
     assert result["language"] == expected
     llm.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("previous_language", "city", "expected"),
+    [
+        ("te", "Guntur", "te"),
+        ("hi", "Hyderabad", "hi"),
+    ],
+)
+def test_node_preserves_language_for_city_only_reply(
+    previous_language: str,
+    city: str,
+    expected: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = Mock(side_effect=AssertionError("LLM should not be called"))
+    monkeypatch.setattr(language_module, "llm_detect_language", llm)
+
+    result = detect_language_node(
+        {
+            "message": city,
+            "language": previous_language,
+        }
+    )
+
+    assert result["language"] == expected
+    llm.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("మా ఇంట్లో కరెంట్ పోయింది", "te"),
+        ("मेरे घर की बिजली चली गई", "hi"),
+        ("Ghar mein paani nahi aa raha", "mixed"),
+        ("Naku plumber kavali", "mixed"),
+        ("Please send a plumber", "en"),
+    ],
+)
+def test_node_falls_back_to_rules_when_llm_unavailable(
+    message: str,
+    expected: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = Mock(return_value=None)
+    monkeypatch.setattr(language_module, "llm_detect_language", llm)
+
+    result = detect_language_node({"message": message})
+
+    assert result["language"] == expected

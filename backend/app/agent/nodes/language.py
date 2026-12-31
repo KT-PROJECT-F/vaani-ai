@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 TELUGU_SCRIPT = re.compile(r"[ఀ-౿]")
 DEVANAGARI_SCRIPT = re.compile(r"[ऀ-ॿ]")
+
 LOCATION_ONLY_MESSAGES = {
     "hyderabad",
     "vijayawada",
@@ -24,6 +25,12 @@ LOCATION_ONLY_MESSAGES = {
     "tirupati",
 }
 
+ACKNOWLEDGEMENT_WORDS = {
+    "thanks",
+    "thank you",
+    "thankyou",
+}
+
 KNOWN_SHORT_ANSWERS = (
     {name.lower() for name in CITY_KEYWORDS}
     | {keyword.lower() for keywords in CITY_KEYWORDS.values() for keyword in keywords}
@@ -31,6 +38,7 @@ KNOWN_SHORT_ANSWERS = (
     | {keyword.lower() for _, keywords in SERVICE_KEYWORDS for keyword in keywords}
     | {word.lower() for word in TIME_WORDS}
     | {value.lower() for value in TIME_WORDS.values()}
+    | ACKNOWLEDGEMENT_WORDS
 )
 
 ROMANIZED_HINDI = {
@@ -129,7 +137,7 @@ def is_short_answer(message: str) -> bool:
 
 
 def is_known_short_answer(message: str) -> bool:
-    """Return whether a short answer matches a known city, service, or time."""
+    """Return whether a short answer matches a known city, service, time, or acknowledgement."""
     return normalize_short_answer(message) in KNOWN_SHORT_ANSWERS
 
 
@@ -184,7 +192,7 @@ def llm_detect_language(text: str) -> Language | None:
 
 
 def detect_language_node(state: AgentState) -> AgentState:
-    """Detect language while preserving it for ambiguous location-only turns."""
+    """Detect language while preserving it for known short follow-up answers."""
     text = state["message"]
 
     if TELUGU_SCRIPT.search(text) or DEVANAGARI_SCRIPT.search(text):
@@ -193,7 +201,7 @@ def detect_language_node(state: AgentState) -> AgentState:
     previous_language = state.get("language")
     normalized_text = text.strip().lower().strip(".,!? ")
 
-    if previous_language in {"te", "hi"} and is_short_answer(text) and is_known_short_answer(text):
+    if previous_language is not None and is_short_answer(text) and is_known_short_answer(text):
         return {"language": previous_language}
 
     if previous_language is not None and normalized_text in LOCATION_ONLY_MESSAGES:
